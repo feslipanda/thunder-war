@@ -1,0 +1,219 @@
+extends RefCounted
+
+var mat_armor: StandardMaterial3D
+var mat_armor_dark: StandardMaterial3D
+var mat_gunmetal: StandardMaterial3D
+var mat_track: StandardMaterial3D
+var mat_concrete: StandardMaterial3D
+var mat_asphalt: StandardMaterial3D
+var mat_brick: StandardMaterial3D
+var mat_window: StandardMaterial3D
+var mat_rock: StandardMaterial3D
+var mat_wood: StandardMaterial3D
+var mat_foliage: StandardMaterial3D
+var mat_target_plate: StandardMaterial3D
+var mat_target_mark: StandardMaterial3D
+var soft_particle_tex: GradientTexture2D
+var _particle_quad_cache: Dictionary = {}
+
+func _init():
+	_build_all()
+
+func _build_all():
+	soft_particle_tex = GradientTexture2D.new()
+	soft_particle_tex.width = 64
+	soft_particle_tex.height = 64
+	soft_particle_tex.fill = GradientTexture2D.FILL_RADIAL
+	soft_particle_tex.fill_from = Vector2(0.5, 0.5)
+	soft_particle_tex.fill_to = Vector2(0.5, 0.0)
+	soft_particle_tex.gradient = make_grad(
+		[Color(1, 1, 1, 1), Color(1, 1, 1, 0.65), Color(1, 1, 1, 0.15), Color(1, 1, 1, 0)],
+		[0.0, 0.35, 0.72, 1.0]
+	)
+
+	var steel_normal = make_noise_tex(101, 0.28, 2, 128, true, 1.2)
+
+	mat_armor = StandardMaterial3D.new()
+	mat_armor.albedo_color = Color(0.28, 0.32, 0.23)
+	mat_armor.normal_enabled = true
+	mat_armor.normal_texture = steel_normal
+	mat_armor.normal_scale = 0.12
+	mat_armor.roughness = 0.44
+	mat_armor.metallic = 0.42
+	mat_armor.rim_enabled = true
+	mat_armor.rim = 0.18
+	mat_armor.rim_tint = 0.35
+
+	mat_armor_dark = StandardMaterial3D.new()
+	mat_armor_dark.albedo_color = Color(0.21, 0.24, 0.17)
+	mat_armor_dark.normal_enabled = true
+	mat_armor_dark.normal_texture = steel_normal
+	mat_armor_dark.normal_scale = 0.12
+	mat_armor_dark.roughness = 0.48
+	mat_armor_dark.metallic = 0.46
+
+	mat_gunmetal = StandardMaterial3D.new()
+	mat_gunmetal.albedo_color = Color(0.16, 0.17, 0.18)
+	mat_gunmetal.roughness = 0.42
+	mat_gunmetal.metallic = 0.82
+
+	var track_grad = make_grad([Color(0.08, 0.08, 0.08), Color(0.18, 0.16, 0.13)], [0.0, 1.0])
+	mat_track = StandardMaterial3D.new()
+	mat_track.albedo_texture = make_noise_tex(303, 0.15, 2, 64, false, 0.0, track_grad, FastNoiseLite.TYPE_CELLULAR)
+	mat_track.roughness = 0.85
+	mat_track.metallic = 0.35
+
+	var conc_grad = make_grad([Color(0.52, 0.46, 0.38), Color(0.66, 0.58, 0.48), Color(0.46, 0.41, 0.34)], [0.0, 0.6, 1.0])
+	mat_concrete = StandardMaterial3D.new()
+	mat_concrete.albedo_texture = make_noise_tex(401, 0.06, 2, 128, false, 0.0, conc_grad)
+	mat_concrete.roughness = 0.9
+	mat_concrete.metallic = 0.02
+
+	var asp_grad = make_grad([Color(0.13, 0.13, 0.14), Color(0.20, 0.19, 0.19)], [0.0, 1.0])
+	mat_asphalt = StandardMaterial3D.new()
+	mat_asphalt.albedo_texture = make_noise_tex(411, 0.14, 2, 64, false, 0.0, asp_grad)
+	mat_asphalt.roughness = 0.9
+	mat_asphalt.metallic = 0.03
+
+	var brick_grad = make_grad([Color(0.48, 0.35, 0.27), Color(0.58, 0.44, 0.34), Color(0.38, 0.28, 0.22)], [0.0, 0.55, 1.0])
+	mat_brick = StandardMaterial3D.new()
+	mat_brick.albedo_texture = make_noise_tex(421, 0.09, 2, 128, false, 0.0, brick_grad)
+	mat_brick.roughness = 0.92
+
+	mat_window = make_mat(Color(0.08, 0.11, 0.14), 0.15, 0.85)
+
+	var rock_grad = make_grad([Color(0.38, 0.33, 0.27), Color(0.52, 0.45, 0.36), Color(0.32, 0.28, 0.23)], [0.0, 0.5, 1.0])
+	mat_rock = StandardMaterial3D.new()
+	mat_rock.albedo_texture = make_noise_tex(501, 0.05, 3, 128, false, 0.0, rock_grad)
+	mat_rock.roughness = 0.94
+	mat_rock.metallic = 0.02
+
+	var bark_grad = make_grad([Color(0.2, 0.14, 0.1), Color(0.32, 0.23, 0.16)], [0.0, 1.0])
+	mat_wood = StandardMaterial3D.new()
+	mat_wood.albedo_texture = make_noise_tex(701, 0.12, 2, 64, false, 0.0, bark_grad)
+	mat_wood.roughness = 0.95
+
+	var leaf_grad = make_grad([Color(0.11, 0.18, 0.09), Color(0.19, 0.26, 0.13)], [0.0, 1.0])
+	mat_foliage = StandardMaterial3D.new()
+	mat_foliage.albedo_texture = make_noise_tex(703, 0.1, 2, 64, false, 0.0, leaf_grad)
+	mat_foliage.roughness = 0.88
+
+	var rust_grad = make_grad([Color(0.28, 0.16, 0.12), Color(0.42, 0.22, 0.15), Color(0.22, 0.20, 0.19)], [0.0, 0.5, 1.0])
+	mat_target_plate = StandardMaterial3D.new()
+	mat_target_plate.albedo_texture = make_noise_tex(601, 0.06, 2, 64, false, 0.0, rust_grad)
+	mat_target_plate.roughness = 0.72
+	mat_target_plate.metallic = 0.55
+
+	mat_target_mark = make_mat(Color(0.68, 0.18, 0.14), 0.65, 0.15)
+
+static func make_noise_tex(seed_val: int, freq: float, octaves: int, size := 256, as_normal := false, bump := 6.0, ramp: Gradient = null, noise_type := FastNoiseLite.TYPE_SIMPLEX_SMOOTH) -> NoiseTexture2D:
+	var noise = FastNoiseLite.new()
+	noise.seed = seed_val
+	noise.noise_type = noise_type
+	noise.frequency = freq
+	noise.fractal_octaves = octaves
+
+	var tex = NoiseTexture2D.new()
+	tex.width = size
+	tex.height = size
+	tex.seamless = true
+	tex.noise = noise
+	if as_normal:
+		tex.as_normal_map = true
+		tex.bump_strength = bump
+	elif ramp != null:
+		tex.color_ramp = ramp
+	return tex
+
+static func make_grad(colors: Array, offsets: Array) -> Gradient:
+	var g = Gradient.new()
+	g.offsets = PackedFloat32Array(offsets)
+	g.colors = PackedColorArray(colors)
+	return g
+
+static func make_curve(points: Array) -> Curve:
+	var c = Curve.new()
+	for p in points:
+		c.add_point(p)
+	return c
+
+static func make_mat(color: Color, roughness := 0.7, metallic := 0.15, emission := Color.BLACK, emission_energy := 0.0) -> StandardMaterial3D:
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	mat.metallic = metallic
+	if emission_energy > 0.0:
+		mat.emission_enabled = true
+		mat.emission = emission
+		mat.emission_energy_multiplier = emission_energy
+	return mat
+
+func make_particle_quad(size := 1.0, unshaded := false) -> QuadMesh:
+	var key := "%s_%s" % [str(size), str(unshaded)]
+	if _particle_quad_cache.has(key):
+		return _particle_quad_cache[key]
+	var q = QuadMesh.new()
+	q.size = Vector2(size, size)
+	var mat = StandardMaterial3D.new()
+	mat.albedo_texture = soft_particle_tex
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true
+	if unshaded:
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = mat
+	_particle_quad_cache[key] = q
+	return q
+
+static func make_box(size: Vector3, mat: Material) -> MeshInstance3D:
+	var m = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	box.size = size
+	m.mesh = box
+	m.material_override = mat
+	return m
+
+static func make_cyl(radius: float, height: float, mat: Material, radial_segments := 18) -> MeshInstance3D:
+	var m = MeshInstance3D.new()
+	var cyl = CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = radial_segments
+	m.mesh = cyl
+	m.material_override = mat
+	return m
+
+static func make_cone(bottom_radius: float, height: float, mat: Material, radial_segments := 12) -> MeshInstance3D:
+	var m = MeshInstance3D.new()
+	var cyl = CylinderMesh.new()
+	cyl.top_radius = 0.02
+	cyl.bottom_radius = bottom_radius
+	cyl.height = height
+	cyl.radial_segments = radial_segments
+	m.mesh = cyl
+	m.material_override = mat
+	return m
+
+static func make_sphere(radius: float, mat: Material, radial_segments := 18, rings := 10) -> MeshInstance3D:
+	var m = MeshInstance3D.new()
+	var sph = SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	sph.radial_segments = radial_segments
+	sph.rings = rings
+	m.mesh = sph
+	m.material_override = mat
+	return m
+
+static func make_capsule(radius: float, height: float, mat: Material, radial_segments := 14, rings := 6) -> MeshInstance3D:
+	var m = MeshInstance3D.new()
+	var cap = CapsuleMesh.new()
+	cap.radius = radius
+	cap.height = height
+	cap.radial_segments = radial_segments
+	cap.rings = rings
+	m.mesh = cap
+	m.material_override = mat
+	return m

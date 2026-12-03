@@ -1,0 +1,532 @@
+extends Node3D
+
+const GameMaterials = preload("res://scripts/game_materials.gd")
+const EnemyTank = preload("res://scripts/enemy_tank.gd")
+
+const ARENA_HALF_SIZE = 280.0
+
+var mats: GameMaterials
+var terrain_noise: FastNoiseLite
+var building_rects: Array[Rect2] = []
+var bunker_rects: Array[Rect2] = []
+var minimap_terrain_tex: ImageTexture
+
+func _ready():
+	mats = GameMaterials.new()
+	terrain_noise = FastNoiseLite.new()
+	terrain_noise.seed = 42
+	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	terrain_noise.frequency = 0.0085
+	terrain_noise.fractal_octaves = 4
+
+	build_terrain()
+	build_minimap_texture()
+	build_streets()
+	build_city_blocks()
+	build_arena_bounds()
+	spawn_bunkers(6)
+	spawn_hedgehogs(16)
+	spawn_obstacles(28)
+	spawn_trees(90)
+	spawn_targets(6, Vector3.ZERO)
+	build_airfield_1km()
+
+func get_terrain_height(x: float, z: float) -> float:
+	var box_dist = max(abs(x), abs(z))
+	var city_blend = clamp((box_dist - 95.0) / 45.0, 0.0, 1.0)
+	city_blend = city_blend * city_blend * (3.0 - 2.0 * city_blend)
+
+	var h = (terrain_noise.get_noise_2d(x, z) + 0.35) * 18.0
+	var ridge = clamp((box_dist - 190.0) / 90.0, 0.0, 1.0) * 14.0
+	return max(0.0, h + ridge) * city_blend
+
+func build_minimap_texture():
+	var s = 128
+	var img = Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for py in range(s):
+		for px in range(s):
+			var wx = (float(px) / (s - 1) * 2.0 - 1.0) * ARENA_HALF_SIZE
+			var wz = (float(py) / (s - 1) * 2.0 - 1.0) * ARENA_HALF_SIZE
+			var h = get_terrain_height(wx, wz)
+			var h_right = get_terrain_height(wx + 4.0, wz)
+			var h_down = get_terrain_height(wx, wz + 4.0)
+			var shade = clamp((h_right - h) * 0.08 + (h_down - h) * 0.06, -0.18, 0.18)
+			var elev_t = clamp(h / 24.0, 0.0, 1.0)
+			var col = Color(0.18, 0.25, 0.14).lerp(Color(0.28, 0.34, 0.20), elev_t)
+			col.r = clamp(col.r + shade, 0.05, 0.6)
+			col.g = clamp(col.g + shade, 0.08, 0.65)
+			col.b = clamp(col.b + shade * 0.7, 0.04, 0.5)
+			img.set_pixel(px, py, col)
+	minimap_terrain_tex = ImageTexture.create_from_image(img)
+
+func build_terrain():
+	var res = 64
+	var size = ARENA_HALF_SIZE * 2.0
+	var step = size / float(res)
+	var half = ARENA_HALF_SIZE
+
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	for gz in range(res):
+		for gx in range(res):
+			var x0 = -half + gx * step
+			var x1 = x0 + step
+			var z0 = -half + gz * step
+			var z1 = z0 + step
+
+			var p00 = Vector3(x0, get_terrain_height(x0, z0), z0)
+			var p10 = Vector3(x1, get_terrain_height(x1, z0), z0)
+			var p01 = Vector3(x0, get_terrain_height(x0, z1), z1)
+			var p11 = Vector3(x1, get_terrain_height(x1, z1), z1)
+
+			var uv00 = Vector2(float(gx) / res, float(gz) / res) * 44.0
+			var uv10 = Vector2(float(gx + 1) / res, float(gz) / res) * 44.0
+			var uv01 = Vector2(float(gx) / res, float(gz + 1) / res) * 44.0
+			var uv11 = Vector2(float(gx + 1) / res, float(gz + 1) / res) * 44.0
+
+			st.set_uv(uv00); st.add_vertex(p00)
+			st.set_uv(uv10); st.add_vertex(p10)
+			st.set_uv(uv11); st.add_vertex(p11)
+
+			st.set_uv(uv00); st.add_vertex(p00)
+			st.set_uv(uv11); st.add_vertex(p11)
+			st.set_uv(uv01); st.add_vertex(p01)
+
+	st.generate_normals()
+	var terrain_mesh = st.commit()
+
+	var terrain_grad = GameMaterials.make_grad(
+		[Color(0.32, 0.28, 0.20), Color(0.36, 0.38, 0.23), Color(0.45, 0.40, 0.28), Color(0.28, 0.31, 0.19)],
+		[0.0, 0.38, 0.68, 1.0]
+	)
+	var gmat = StandardMaterial3D.new()
+	gmat.albedo_texture = GameMaterials.make_noise_tex(77, 0.03, 3, 256, false, 0.0, terrain_grad)
+	gmat.normal_enabled = true
+	gmat.normal_texture = GameMaterials.make_noise_tex(78, 0.09, 2, 128, true, 4.5)
+	gmat.normal_scale = 0.75
+	gmat.roughness = 0.94
+	gmat.metallic = 0.0
+
+	var ground = StaticBody3D.new()
+	var gm = MeshInstance3D.new()
+	gm.mesh = terrain_mesh
+	gm.material_override = gmat
+	ground.add_child(gm)
+
+	var gc = CollisionShape3D.new()
+	gc.shape = terrain_mesh.create_trimesh_shape()
+	ground.add_child(gc)
+	add_child(ground)
+
+func _commit_batched_boxes(st: SurfaceTool, mat: Material, cast_shadows := true, vis_end := 0.0):
+	var mi = MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	if not cast_shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0:
+		mi.visibility_range_end = vis_end
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mi)
+
+func _append_box(st: SurfaceTool, unit_box: BoxMesh, pos: Vector3, size: Vector3):
+	var xf = Transform3D(Basis.from_scale(size), pos)
+	st.append_from(unit_box, 0, xf)
+
+func build_streets():
+	var unit_box = BoxMesh.new()
+	unit_box.size = Vector3.ONE
+
+	var st_asphalt = SurfaceTool.new()
+	st_asphalt.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var st_lines = SurfaceTool.new()
+	st_lines.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var street_len = 200.0
+	for off in [-56.0, 0.0, 56.0]:
+		var w = 18.0 if off == 0.0 else 13.0
+		_append_box(st_asphalt, unit_box, Vector3(off, 0.04, 0.0), Vector3(w, 0.08, street_len))
+		_append_box(st_asphalt, unit_box, Vector3(0.0, 0.045, off), Vector3(street_len, 0.08, w))
+
+		for d in range(-92, 96, 12):
+			if abs(d) < 10 or abs(abs(d) - 56) < 8:
+				continue
+			_append_box(st_lines, unit_box, Vector3(off, 0.09, float(d)), Vector3(0.28, 0.02, 5.0))
+			_append_box(st_lines, unit_box, Vector3(float(d), 0.095, off), Vector3(5.0, 0.02, 0.28))
+
+	_commit_batched_boxes(st_asphalt, mats.mat_asphalt, false)
+	_commit_batched_boxes(st_lines, GameMaterials.make_mat(Color(0.75, 0.72, 0.55), 0.8, 0.05), false)
+
+func build_city_blocks():
+	var unit_box = BoxMesh.new()
+	unit_box.size = Vector3.ONE
+
+	var st_conc = SurfaceTool.new()
+	st_conc.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_brick = SurfaceTool.new()
+	st_brick.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_win = SurfaceTool.new()
+	st_win.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_hvac = SurfaceTool.new()
+	st_hvac.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var buildings_body = StaticBody3D.new()
+	add_child(buildings_body)
+
+	var block_centers = [-80.0, -28.0, 28.0, 80.0]
+	for bz in block_centers:
+		for bx in block_centers:
+			if abs(bx) == 28.0 and abs(bz) == 28.0 and randf() < 0.35:
+				continue
+			var count = 2 if abs(bx) < 50.0 and abs(bz) < 50.0 else 3
+			for i in count:
+				var px = bx + randf_range(-10.0, 10.0)
+				var pz = bz + randf_range(-10.0, 10.0)
+				if Vector2(px, pz).length() < 16.0:
+					continue
+
+				var floors = randi_range(3, 7)
+				var w = randf_range(11.0, 16.0)
+				var d = randf_range(11.0, 16.0)
+				var floor_h = 3.4
+				var total_h = floors * floor_h
+
+				building_rects.append(Rect2(px - w * 0.5, pz - d * 0.5, w, d))
+
+				var wall_st = st_conc if randf() < 0.6 else st_brick
+				_append_box(wall_st, unit_box, Vector3(px, total_h * 0.5, pz), Vector3(w, total_h, d))
+				_append_box(st_conc, unit_box, Vector3(px, total_h + 0.25, pz), Vector3(w + 0.5, 0.55, d + 0.5))
+				_append_box(st_hvac, unit_box, Vector3(px + randf_range(-w * 0.15, w * 0.15), total_h + 1.1, pz + randf_range(-d * 0.15, d * 0.15)), Vector3(w * 0.3, 1.4, d * 0.3))
+
+				for f in range(floors):
+					var wy = f * floor_h + floor_h * 0.55
+					_append_box(st_win, unit_box, Vector3(px, wy, pz), Vector3(w + 0.14, 1.35, d - 1.8))
+					_append_box(st_win, unit_box, Vector3(px, wy, pz), Vector3(w - 1.8, 1.35, d + 0.14))
+
+				var col = CollisionShape3D.new()
+				var box = BoxShape3D.new()
+				box.size = Vector3(w, total_h, d)
+				col.shape = box
+				col.position = Vector3(px, total_h * 0.5, pz)
+				buildings_body.add_child(col)
+
+	_commit_batched_boxes(st_conc, mats.mat_concrete, true)
+	_commit_batched_boxes(st_brick, mats.mat_brick, true)
+	_commit_batched_boxes(st_win, mats.mat_window, false, 320.0)
+	_commit_batched_boxes(st_hvac, mats.mat_gunmetal, true, 220.0)
+
+func build_arena_bounds():
+	var wall_defs = [
+		[Vector3(0, 14.0, -ARENA_HALF_SIZE), Vector3(ARENA_HALF_SIZE * 2.0, 36.0, 4.0)],
+		[Vector3(0, 14.0, ARENA_HALF_SIZE), Vector3(ARENA_HALF_SIZE * 2.0, 36.0, 4.0)],
+		[Vector3(-ARENA_HALF_SIZE, 14.0, 0), Vector3(4.0, 36.0, ARENA_HALF_SIZE * 2.0)],
+		[Vector3(ARENA_HALF_SIZE, 14.0, 0), Vector3(4.0, 36.0, ARENA_HALF_SIZE * 2.0)],
+	]
+	for wd in wall_defs:
+		var wall = StaticBody3D.new()
+		wall.position = wd[0]
+		wall.add_child(GameMaterials.make_box(wd[1], mats.mat_concrete))
+		var col = CollisionShape3D.new()
+		var box = BoxShape3D.new()
+		box.size = wd[1]
+		col.shape = box
+		wall.add_child(col)
+		add_child(wall)
+
+func spawn_bunkers(count: int):
+	for i in count:
+		var angle = (float(i) / count) * TAU + randf_range(-0.2, 0.2)
+		var dist = randf_range(115.0, 175.0)
+		var bx = cos(angle) * dist
+		var bz = sin(angle) * dist
+		var by = get_terrain_height(bx, bz)
+
+		var bunker = StaticBody3D.new()
+		bunker.position = Vector3(bx, by, bz)
+		bunker.rotation.y = angle + PI
+		bunker_rects.append(Rect2(bx - 4.0, bz - 4.0, 8.0, 8.0))
+
+		var wall_l = GameMaterials.make_box(Vector3(1.2, 2.8, 7.0), mats.mat_concrete)
+		wall_l.position = Vector3(-3.2, 1.4, 0)
+		bunker.add_child(wall_l)
+
+		var wall_r = GameMaterials.make_box(Vector3(1.2, 2.8, 7.0), mats.mat_concrete)
+		wall_r.position = Vector3(3.2, 1.4, 0)
+		bunker.add_child(wall_r)
+
+		var wall_b = GameMaterials.make_box(Vector3(7.6, 2.8, 1.2), mats.mat_concrete)
+		wall_b.position = Vector3(0, 1.4, 3.0)
+		bunker.add_child(wall_b)
+
+		var roof = GameMaterials.make_box(Vector3(8.2, 0.7, 7.8), mats.mat_concrete)
+		roof.position = Vector3(0, 3.1, 0)
+		bunker.add_child(roof)
+
+		var col = CollisionShape3D.new()
+		var box = BoxShape3D.new()
+		box.size = Vector3(8.0, 3.5, 7.6)
+		col.shape = box
+		col.position.y = 1.75
+		bunker.add_child(col)
+		add_child(bunker)
+
+func spawn_hedgehogs(count: int):
+	var beam_mesh = BoxMesh.new()
+	beam_mesh.size = Vector3(0.22, 2.6, 0.22)
+	beam_mesh.material = mats.mat_gunmetal
+
+	var mm = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = beam_mesh
+	mm.instance_count = count * 3
+
+	var hh_body = StaticBody3D.new()
+	add_child(hh_body)
+
+	var rots = [Vector3(45, 0, 35), Vector3(-45, 60, -35), Vector3(35, -60, 45)]
+	var idx = 0
+	for i in count:
+		var angle = randf() * TAU
+		var dist = randf_range(95.0, 155.0)
+		var hx = cos(angle) * dist
+		var hz = sin(angle) * dist
+		var hy = get_terrain_height(hx, hz)
+		var yaw = randf() * TAU
+		var base_pos = Vector3(hx, hy + 0.8, hz)
+
+		for r in rots:
+			var b = Basis.from_euler(Vector3(deg_to_rad(r.x), yaw + deg_to_rad(r.y), deg_to_rad(r.z)))
+			mm.set_instance_transform(idx, Transform3D(b, base_pos))
+			idx += 1
+
+		var col = CollisionShape3D.new()
+		var box = BoxShape3D.new()
+		box.size = Vector3(1.8, 1.8, 1.8)
+		col.shape = box
+		col.position = base_pos
+		hh_body.add_child(col)
+
+	var mmi = MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 340.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mmi)
+
+func _make_organic_boulder_mesh() -> ArrayMesh:
+	var sph = SphereMesh.new()
+	sph.radius = 1.0
+	sph.height = 1.7
+	sph.radial_segments = 12
+	sph.rings = 7
+	var mdt = MeshDataTool.new()
+	var arr_mesh = ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sph.get_mesh_arrays())
+	mdt.create_from_surface(arr_mesh, 0)
+	var n = FastNoiseLite.new()
+	n.seed = 99
+	n.frequency = 0.7
+	for vi in range(mdt.get_vertex_count()):
+		var v = mdt.get_vertex(vi)
+		var disp = 1.0 + n.get_noise_3dv(v) * 0.35
+		mdt.set_vertex(vi, v * disp)
+	arr_mesh.clear_surfaces()
+	mdt.commit_to_surface(arr_mesh)
+	var st = SurfaceTool.new()
+	st.create_from(arr_mesh, 0)
+	st.generate_normals()
+	var out = st.commit()
+	out.surface_set_material(0, mats.mat_rock)
+	return out
+
+func spawn_obstacles(count: int):
+	var rock_count = count / 2
+	var barrier_count = count - rock_count
+
+	var rock_mesh = _make_organic_boulder_mesh()
+	var mm_rocks = MultiMesh.new()
+	mm_rocks.transform_format = MultiMesh.TRANSFORM_3D
+	mm_rocks.mesh = rock_mesh
+	mm_rocks.instance_count = rock_count
+
+	var barrier_mesh = BoxMesh.new()
+	barrier_mesh.size = Vector3(1.0, 1.0, 1.0)
+	barrier_mesh.material = mats.mat_concrete
+	var mm_barriers = MultiMesh.new()
+	mm_barriers.transform_format = MultiMesh.TRANSFORM_3D
+	mm_barriers.mesh = barrier_mesh
+	mm_barriers.instance_count = barrier_count
+
+	var obs_body = StaticBody3D.new()
+	add_child(obs_body)
+
+	var r_idx = 0
+	var b_idx = 0
+	for i in count:
+		var angle = randf() * TAU
+		var dist = randf_range(108.0, ARENA_HALF_SIZE - 25.0)
+		var ox = cos(angle) * dist
+		var oz = sin(angle) * dist
+		var oy = get_terrain_height(ox, oz)
+
+		if i % 2 == 0 and b_idx < barrier_count:
+			var size = Vector3(randf_range(4.0, 7.0), randf_range(1.6, 2.6), randf_range(1.4, 2.2))
+			var yaw = randf_range(-0.5, 0.5)
+			var xf = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)).scaled(size), Vector3(ox, oy + size.y * 0.45, oz))
+			mm_barriers.set_instance_transform(b_idx, xf)
+			b_idx += 1
+
+			var col = CollisionShape3D.new()
+			var box = BoxShape3D.new()
+			box.size = size
+			col.shape = box
+			col.transform = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), Vector3(ox, oy + size.y * 0.45, oz))
+			obs_body.add_child(col)
+		else:
+			var sx = randf_range(2.2, 4.2)
+			var sy = randf_range(1.6, 3.2)
+			var sz = randf_range(2.2, 4.2)
+			var yaw = randf() * TAU
+			var xf = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)).scaled(Vector3(sx, sy, sz)), Vector3(ox, oy + sy * 0.35, oz))
+			mm_rocks.set_instance_transform(r_idx, xf)
+			r_idx += 1
+
+			var col = CollisionShape3D.new()
+			var sph = SphereShape3D.new()
+			sph.radius = max(sx, sz) * 0.85
+			col.shape = sph
+			col.position = Vector3(ox, oy + sy * 0.35, oz)
+			obs_body.add_child(col)
+
+	var mmi_r = MultiMeshInstance3D.new()
+	mmi_r.multimesh = mm_rocks
+	mmi_r.visibility_range_end = 420.0
+	mmi_r.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mmi_r)
+
+	var mmi_b = MultiMeshInstance3D.new()
+	mmi_b.multimesh = mm_barriers
+	mmi_b.visibility_range_end = 420.0
+	mmi_b.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mmi_b)
+
+func spawn_trees(count: int):
+	var trunk_mesh = CylinderMesh.new()
+	trunk_mesh.top_radius = 0.28
+	trunk_mesh.bottom_radius = 0.35
+	trunk_mesh.height = 3.8
+	trunk_mesh.radial_segments = 8
+	trunk_mesh.material = mats.mat_wood
+
+	var cone_mesh = CylinderMesh.new()
+	cone_mesh.top_radius = 0.04
+	cone_mesh.bottom_radius = 2.2
+	cone_mesh.height = 3.2
+	cone_mesh.radial_segments = 8
+	cone_mesh.material = mats.mat_foliage
+
+	var mm_trunks = MultiMesh.new()
+	mm_trunks.transform_format = MultiMesh.TRANSFORM_3D
+	mm_trunks.mesh = trunk_mesh
+	mm_trunks.instance_count = count
+
+	var mm_cones = MultiMesh.new()
+	mm_cones.transform_format = MultiMesh.TRANSFORM_3D
+	mm_cones.mesh = cone_mesh
+	mm_cones.instance_count = count * 3
+
+	var trees_body = StaticBody3D.new()
+	add_child(trees_body)
+
+	var cone_idx = 0
+	for i in count:
+		var angle = randf() * TAU
+		var dist = randf_range(115.0, ARENA_HALF_SIZE - 14.0)
+		var tx = cos(angle) * dist
+		var tz = sin(angle) * dist
+		var ty = get_terrain_height(tx, tz)
+		var s = randf_range(0.9, 1.65)
+
+		mm_trunks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(tx, ty + 1.9 * s, tz)))
+
+		for tier in range(3):
+			var cs = s * (1.0 - tier * 0.22)
+			var cy = ty + (3.5 + tier * 1.65) * s
+			mm_cones.set_instance_transform(cone_idx, Transform3D(Basis.from_scale(Vector3(cs, s, cs)), Vector3(tx, cy, tz)))
+			cone_idx += 1
+
+		var col = CollisionShape3D.new()
+		var cyl = CylinderShape3D.new()
+		cyl.radius = 0.4 * s
+		cyl.height = 3.8 * s
+		col.shape = cyl
+		col.position = Vector3(tx, ty + 1.9 * s, tz)
+		trees_body.add_child(col)
+
+	var mmi_t = MultiMeshInstance3D.new()
+	mmi_t.multimesh = mm_trunks
+	mmi_t.visibility_range_end = 420.0
+	mmi_t.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mmi_t)
+
+	var mmi_c = MultiMeshInstance3D.new()
+	mmi_c.multimesh = mm_cones
+	mmi_c.visibility_range_end = 420.0
+	mmi_c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	add_child(mmi_c)
+
+func spawn_targets(count: int, around_pos: Vector3):
+	var street_lanes = [-56.0, 0.0, 56.0]
+	var classes = ["light", "medium", "heavy", "medium", "light", "heavy"]
+
+	for i in count:
+		var tx: float
+		var tz: float
+		var lane = street_lanes[randi() % street_lanes.size()]
+		if randf() < 0.65:
+			if randf() < 0.5:
+				tx = lane + randf_range(-3.0, 3.0)
+				tz = randf_range(-90.0, 90.0)
+			else:
+				tx = randf_range(-90.0, 90.0)
+				tz = lane + randf_range(-3.0, 3.0)
+		else:
+			var angle = randf() * TAU
+			var dist = randf_range(110.0, 175.0)
+			tx = cos(angle) * dist
+			tz = sin(angle) * dist
+
+		if Vector2(tx - around_pos.x, tz - around_pos.z).length() < 36.0:
+			tx += 45.0 if tx >= 0.0 else -45.0
+
+		var ty = get_terrain_height(tx, tz) + 0.3
+		var bot = CharacterBody3D.new()
+		bot.set_script(EnemyTank)
+		bot.setup(mats, self, classes[i % classes.size()])
+		bot.position = Vector3(tx, ty, tz)
+		bot.rotation.y = randf() * TAU
+		add_child(bot)
+
+func build_airfield_1km():
+	var af_pos = Vector3(0.0, 0.0, -1000.0)
+	var af_body = StaticBody3D.new()
+	af_body.position = af_pos
+	add_child(af_body)
+
+	var runway = GameMaterials.make_box(Vector3(36.0, 0.4, 240.0), mats.mat_asphalt)
+	runway.position = Vector3(0.0, 0.2, 0.0)
+	af_body.add_child(runway)
+
+	var col = CollisionShape3D.new()
+	var box = BoxShape3D.new()
+	box.size = Vector3(120.0, 1.0, 260.0)
+	col.shape = box
+	col.position = Vector3(0.0, -0.1, 0.0)
+	af_body.add_child(col)
+
+	var line_mat = GameMaterials.make_mat(Color(0.88, 0.85, 0.7), 0.7, 0.0)
+	for i in range(-9, 10):
+		var stripe = GameMaterials.make_box(Vector3(0.6, 0.44, 6.0), line_mat)
+		stripe.position = Vector3(0.0, 0.22, float(i) * 12.0)
+		af_body.add_child(stripe)

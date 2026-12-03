@@ -1,0 +1,63 @@
+[gd_scene format=3 uid="uid://bw2tg683b8trc"]
+
+[ext_resource type="Script" uid="uid://dxxrc0f66wljj" path="res://scripts/tank.gd" id="1_o5qli"]
+[ext_resource type="Script" uid="uid://bbp55trfdbqw8" path="res://scripts/world_builder.gd" id="2_world"]
+[ext_resource type="Script" uid="uid://ca3igy04cs5iy" path="res://scripts/hud.gd" id="3_hud"]
+[ext_resource type="Shader" uid="uid://q6xvdudsv8e4" path="res://shaders/sky_clouds.gdshader" id="4_sky"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("4_sky")
+shader_parameter/sky_top = Color(0.16, 0.42, 0.8, 1)
+shader_parameter/sky_horizon = Color(0.68, 0.8, 0.9, 1)
+shader_parameter/ground_color = Color(0.28, 0.25, 0.19, 1)
+shader_parameter/sun_color = Color(1, 0.94, 0.82, 1)
+
+[sub_resource type="Sky" id="Sky_sugp2"]
+sky_material = SubResource("ShaderMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_jyhfs"]
+background_mode = 2
+sky = SubResource("Sky_sugp2")
+ambient_light_source = 3
+ambient_light_color = Color(0.58, 0.65, 0.75, 1)
+ambient_light_sky_contribution = 0.65
+tonemap_mode = 2
+tonemap_exposure = 1.08
+ssao_enabled = false
+ssao_radius = 1.5
+ssao_intensity = 1.8
+ssil_enabled = false
+ssil_intensity = 0.5
+glow_intensity = 0.35
+glow_bloom = 0.15
+fog_enabled = true
+fog_light_color = Color(0.72, 0.78, 0.84, 1)
+fog_density = 0.0012
+fog_aerial_perspective = 0.65
+adjustment_enabled = true
+adjustment_contrast = 1.12
+adjustment_saturation = 1.02
+
+[node name="Node3D" type="Node3D" unique_id=1665125706]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2143282890]
+environment = SubResource("Environment_jyhfs")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=976813920]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 2.0
+shadow_enabled = true
+shadow_bias = 0.03
+directional_shadow_mode = 1
+directional_shadow_max_distance = 105.0
+
+[node name="World" type="Node3D" parent="." unique_id=101010101]
+script = ExtResource("2_world")
+
+[node name="Tank" type="CharacterBody3D" parent="." unique_id=1571164127]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("1_o5qli")
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=202020202]
+script = ExtResource("3_hud")
