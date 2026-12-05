@@ -153,7 +153,7 @@ func _update_movement(delta: float, sees_player: bool):
 	waypoint_timer -= delta
 	if waypoint_timer <= 0.0 or Vector2(waypoint.x - global_position.x, waypoint.z - global_position.z).length() < 10.0 or is_on_wall():
 		_los_timer = randf_range(0.0, 0.12)
-	_pick_new_waypoint()
+		_pick_new_waypoint()
 
 	var target_pt = player_ref.global_position if sees_player and global_position.distance_to(player_ref.global_position) > 45.0 else waypoint
 	var to_target = target_pt - global_position
