@@ -1,8 +1,16 @@
 extends CanvasLayer
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
-const ArmorMath = preload("res://scripts/tank_armor.gd")
 const GAME_VERSION = "v0.1.0"
+
+func _get_health_color(hp: float) -> Color:
+	if hp >= 0.99:
+		return Color(0.62, 0.68, 0.72)
+	elif hp >= 0.55:
+		return Color(0.95, 0.82, 0.16)
+	elif hp >= 0.20:
+		return Color(0.92, 0.22, 0.16)
+	return Color(0.22, 0.04, 0.04)
 
 var zoom_vignette: ColorRect
 var crosshair: CrosshairWidget
@@ -141,6 +149,15 @@ class TankTopDownWidget extends Control:
 	var rpm := 820
 	var gear_str := "N"
 
+	func _get_health_color(hp: float) -> Color:
+		if hp >= 0.99:
+			return Color(0.62, 0.68, 0.72)
+		elif hp >= 0.55:
+			return Color(0.95, 0.82, 0.16)
+		elif hp >= 0.20:
+			return Color(0.92, 0.22, 0.16)
+		return Color(0.22, 0.04, 0.04)
+
 	func _draw():
 		var c = size * 0.5
 		# Çok büyük War Thunder dairesel radar HUD'u
@@ -151,29 +168,29 @@ class TankTopDownWidget extends Control:
 		# Tank gövdesi dünya yönüne göre döner
 		draw_set_transform(c, -hull_angle, Vector2.ONE)
 		# Paletler (4 kademeli hasar rengi)
-		var lt_col = Color(0.16, 0.17, 0.18) if modules.get("left_track", 1.0) >= 0.99 else ArmorMath.get_health_color(modules.get("left_track", 1.0))
-		var rt_col = Color(0.16, 0.17, 0.18) if modules.get("right_track", 1.0) >= 0.99 else ArmorMath.get_health_color(modules.get("right_track", 1.0))
+		var lt_col = Color(0.16, 0.17, 0.18) if modules.get("left_track", 1.0) >= 0.99 else _get_health_color(modules.get("left_track", 1.0))
+		var rt_col = Color(0.16, 0.17, 0.18) if modules.get("right_track", 1.0) >= 0.99 else _get_health_color(modules.get("right_track", 1.0))
 		draw_rect(Rect2(-52, -74, 18, 148), lt_col)
 		draw_rect(Rect2(34, -74, 18, 148), rt_col)
 		# Gövde
 		draw_rect(Rect2(-34, -70, 68, 140), Color(0.20, 0.24, 0.22, 0.94))
 		draw_rect(Rect2(-34, -70, 68, 140), Color(0.60, 0.68, 0.60, 0.8), false, 1.8)
 		# Ön şanzıman & Arka motor + radyatörler
-		draw_rect(Rect2(-18, -63, 36, 18), ArmorMath.get_health_color(modules.get("transmission", 1.0)))
-		draw_rect(Rect2(-20, 31, 40, 30), ArmorMath.get_health_color(modules.get("engine", 1.0)))
+		draw_rect(Rect2(-18, -63, 36, 18), _get_health_color(modules.get("transmission", 1.0)))
+		draw_rect(Rect2(-20, 31, 40, 30), _get_health_color(modules.get("engine", 1.0)))
 		draw_rect(Rect2(-29, 35, 7, 22), Color(0.55, 0.60, 0.64, 0.85))
 		draw_rect(Rect2(22, 35, 7, 22), Color(0.55, 0.60, 0.64, 0.85))
 		# Sol & Sağ Mühimmat rafları
 		for side in [-1, 1]:
 			var rx = -31.0 if side < 0 else 21.0
 			var a_hp = modules.get("ammo_left" if side < 0 else "ammo_right", 1.0)
-			var a_col = Color(0.75, 0.62, 0.24, 0.9) if a_hp >= 0.99 else ArmorMath.get_health_color(a_hp)
+			var a_col = Color(0.75, 0.62, 0.24, 0.9) if a_hp >= 0.99 else _get_health_color(a_hp)
 			draw_rect(Rect2(rx, -18, 10, 36), a_col)
 			for rr in range(4):
 				draw_circle(Vector2(rx + 5.0, -13 + rr * 9), 2.4, Color(0.98, 0.88, 0.45))
 
 		# Taret halkası
-		draw_arc(Vector2(0, -3), 27.0, 0, TAU, 32, ArmorMath.get_health_color(modules.get("turret_ring", 1.0)), 2.8)
+		draw_arc(Vector2(0, -3), 27.0, 0, TAU, 32, _get_health_color(modules.get("turret_ring", 1.0)), 2.8)
 
 		# Mürettebat figürleri (4 kademeli hasar rengi)
 		var crew_pts = [Vector2(-10, -36), Vector2(-14, -3), Vector2(14, -3), Vector2(0, 20), Vector2(12, -35)]
@@ -181,14 +198,14 @@ class TankTopDownWidget extends Control:
 		for ci in range(min(crew_hp.size(), crew_pts.size())):
 			if crew_hp[ci] >= 0.20:
 				alive_cnt += 1
-			var col = ArmorMath.get_health_color(crew_hp[ci])
+			var col = _get_health_color(crew_hp[ci])
 			draw_circle(crew_pts[ci] + Vector2(0, -3), 5.2, col)
 			draw_rect(Rect2(crew_pts[ci].x - 6.5, crew_pts[ci].y + 2, 13, 6.5), col)
 
 		# Taret ve namlu
 		draw_set_transform(c, -turret_angle, Vector2.ONE)
 		var b_hp = modules.get("barrel", 1.0)
-		var barrel_col = Color(0.86, 0.92, 0.82, 0.96) if b_hp >= 0.99 else ArmorMath.get_health_color(b_hp)
+		var barrel_col = Color(0.86, 0.92, 0.82, 0.96) if b_hp >= 0.99 else _get_health_color(b_hp)
 		draw_line(Vector2.ZERO, Vector2(0, -106), barrel_col, 6.0)
 		draw_circle(Vector2.ZERO, 23.0, Color(0.34, 0.42, 0.34, 0.84))
 		draw_arc(Vector2.ZERO, 23.0, 0, TAU, 32, Color(0.78, 0.88, 0.74), 1.8)
@@ -574,7 +591,7 @@ func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: boo
 			hitcam_crew_meshes[i].visible = true
 			if crew_hp[i] >= 0.20:
 				alive_count += 1
-			var c_col = ArmorMath.get_health_color(crew_hp[i])
+			var c_col = _get_health_color(crew_hp[i])
 			hitcam_crew_meshes[i].material_override = GameMaterials.make_mat(c_col, 0.35, 0.1, c_col, 0.7 if crew_hp[i] >= 0.99 else 1.5)
 		else:
 			hitcam_crew_meshes[i].visible = false

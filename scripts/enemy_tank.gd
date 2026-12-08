@@ -117,7 +117,8 @@ func _physics_process(delta):
 		return
 
 	if player_ref == null or not is_instance_valid(player_ref):
-		player_ref = get_tree().current_scene.get_node_or_null("Tank")
+		var player = get_tree().get_first_node_in_group("player")
+		player_ref = player if player is CharacterBody3D else null
 
 	var cmd_ok = crew_hp.size() > 3 and crew_hp[3] >= 0.20
 	var cmd_mult = 1.0 if cmd_ok else 0.8
@@ -250,15 +251,27 @@ func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
 	if is_dead:
 		return
 	var dist = global_position.distance_to(hit_pos)
-	if dist < 5.5 and spec.explosive_kg >= 5.0:
+	var blast_radius: float = spec.get("blast_radius", 0.0)
+	if blast_radius > 0.0 and dist < blast_radius and spec.explosive_kg >= 5.0:
+		var hit_chance = 0.45 * (1.0 - dist / blast_radius)
 		for i in range(crew_hp.size()):
-			if crew_hp[i] >= 0.20 and randf() < 0.45:
+			if crew_hp[i] >= 0.20 and randf() < hit_chance:
 				crew_hp[i] = 0.0
 				break
 		_check_crew_status(false)
 
-func receive_mg_hit(_hit_pos: Vector3):
-	pass
+func receive_mg_hit(hit_pos: Vector3, hit_normal: Vector3, ray_dir: Vector3, spec: Dictionary, speed: float) -> bool:
+	if is_dead:
+		return false
+	var hit = ArmorMath.evaluate_hit(spec, self, hit_pos, hit_normal, ray_dir, speed)
+	if hit.pen_mm < hit.effective_mm * 0.9:
+		return false
+	var result = ArmorMath.apply_internal_spall(self, crew_hp, modules, hit_pos, ray_dir, spec)
+	model.set_barrel_damaged(modules["barrel"] < 0.20)
+	model.set_track_damaged(-1, modules["left_track"] < 0.20)
+	model.set_track_damaged(1, modules["right_track"] < 0.20)
+	_check_crew_status(result.hit_ammo)
+	return true
 
 func _check_crew_status(ammo_rack := false):
 	if is_dead:

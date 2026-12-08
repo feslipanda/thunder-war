@@ -17,6 +17,15 @@ const AMMO_RACK_POSITIONS = [
 const ENGINE_POS = Vector3(0.0, 1.05, 2.35)
 const TRANS_POS = Vector3(0.0, 0.82, -2.85)
 
+static func _get_geometry_scale(tank_node: Node3D) -> float:
+	var tank_class: String = tank_node.get("tank_class") if "tank_class" in tank_node else "medium"
+	var class_scale = 1.3
+	if tank_class == "light":
+		class_scale = 0.98
+	elif tank_class == "heavy":
+		class_scale = 1.52
+	return class_scale / 1.3
+
 static func get_health_color(hp: float) -> Color:
 	if hp >= 0.99:
 		return Color(0.62, 0.68, 0.72) # Gri (sağlam)
@@ -29,7 +38,7 @@ static func get_health_color(hp: float) -> Color:
 
 static func get_armor_thickness_mm(tank_node: Node3D, hit_pos: Vector3, hit_normal: Vector3) -> float:
 	var tank_class: String = tank_node.get("tank_class") if "tank_class" in tank_node else "medium"
-	var local_pos = tank_node.to_local(hit_pos)
+	var local_pos = tank_node.to_local(hit_pos) / _get_geometry_scale(tank_node)
 	var local_n = (tank_node.global_transform.basis.inverse() * hit_normal).normalized()
 
 	var scale_mult = 1.0
@@ -92,7 +101,7 @@ static func evaluate_hit(spec: Dictionary, tank_node: Node3D, hit_pos: Vector3, 
 	return {"status": status, "ricochet": false, "effective_mm": effective_mm, "pen_mm": pen_mm}
 
 static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dictionary, hit_pos: Vector3, ray_dir: Vector3, spec: Dictionary) -> Dictionary:
-	var local_hit = tank_node.to_local(hit_pos)
+	var local_hit = tank_node.to_local(hit_pos) / _get_geometry_scale(tank_node)
 	var local_dir = (tank_node.global_transform.basis.inverse() * ray_dir).normalized()
 	var exp_kg: float = spec.get("explosive_kg", 0.0)
 	var burst_center = local_hit + local_dir * 1.4

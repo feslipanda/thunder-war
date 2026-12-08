@@ -2,7 +2,6 @@ extends RefCounted
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankVFX = preload("res://scripts/tank_vfx.gd")
-const ArmorMath = preload("res://scripts/tank_armor.gd")
 
 var hull_pivot: Node3D
 var col_barrel: CollisionShape3D
@@ -33,6 +32,15 @@ var crew_meshes: Array[MeshInstance3D] = []
 var xray_ghost_mat: StandardMaterial3D
 var crew_alive_mat: StandardMaterial3D
 var crew_dead_mat: StandardMaterial3D
+
+func _get_health_color(hp: float) -> Color:
+	if hp >= 0.99:
+		return Color(0.62, 0.68, 0.72)
+	elif hp >= 0.55:
+		return Color(0.95, 0.82, 0.16)
+	elif hp >= 0.20:
+		return Color(0.92, 0.22, 0.16)
+	return Color(0.22, 0.04, 0.04)
 
 func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank_class := "medium", crew_count := 4):
 	var armor_m = mats.mat_armor
@@ -65,10 +73,17 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 
 	var col_turret = CollisionShape3D.new()
 	var t_shape = CylinderShape3D.new()
-	t_shape.radius = 1.54 * sc
-	t_shape.height = 1.08 * sc
+	var turret_radius = 1.22
+	var turret_height = 0.92
+	if tank_class == "light":
+		turret_radius = 1.12
+	elif tank_class == "heavy":
+		turret_radius = 1.38
+		turret_height = 0.98
+	t_shape.radius = turret_radius * sc
+	t_shape.height = turret_height * sc
 	col_turret.shape = t_shape
-	col_turret.position = Vector3(0, 1.96 * sc, -0.12 * sc)
+	col_turret.position = Vector3(0, 1.92 * sc, -0.12 * sc)
 	parent.add_child(col_turret)
 
 	col_barrel = CollisionShape3D.new()
@@ -477,7 +492,7 @@ func set_xray(enabled: bool, crew_alive: Array):
 
 func update_xray_crew(crew_hp: Array):
 	for i in range(min(crew_meshes.size(), crew_hp.size())):
-		var col = ArmorMath.get_health_color(crew_hp[i])
+		var col = _get_health_color(crew_hp[i])
 		var mat = GameMaterials.make_mat(col, 0.4, 0.2, col, 0.8 if crew_hp[i] >= 0.99 else 1.4)
 		var person = crew_meshes[i].get_parent()
 		for ch in person.get_children():

@@ -65,6 +65,7 @@ const MG_SPEC = {
 
 var current_shell_idx := 0
 var reload_timer := 0.0
+var reload_time := RELOAD_TIME
 var mg_timer := 0.0
 var barrel_recoil := 0.0
 
@@ -87,7 +88,7 @@ func update(delta: float, barrel_group: Node3D, reload_mult := 1.0):
 func fire(tank: CharacterBody3D, muzzle: Node3D, mats: GameMaterials, cam: TankCamera, world: Node) -> bool:
 	if reload_timer > 0.0:
 		return false
-	reload_timer = RELOAD_TIME
+	reload_timer = reload_time
 	barrel_recoil = 0.65
 	if cam != null:
 		cam.add_shake(0.24)

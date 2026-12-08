@@ -125,9 +125,16 @@ func _handle_hit(hit: Dictionary):
 	var collider: Object = hit.collider
 
 	if is_mg:
-		TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
 		if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_mg_hit"):
-			collider.receive_mg_hit(hit_pos)
+			collider.receive_mg_hit(hit_pos, hit_normal, vel.normalized(), spec, vel.length())
+		TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
+		_cleanup_and_free()
+		return
+
+	if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_projectile_hit"):
+		collider.receive_projectile_hit(hit_pos, spec, vel.length())
+		TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale * 0.5)
+		_apply_splash_damage(hit_pos, collider)
 		_cleanup_and_free()
 		return
 
@@ -153,12 +160,14 @@ func _handle_hit(hit: Dictionary):
 			var hit_res = collider.receive_armor_hit(hit_pos, vel.normalized(), spec)
 			if show_cam:
 				shooter.hud.show_hitcam(true, false, hit_res.hit_ammo, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, hit_res.names, hit_res.damaged_mods)
+			_apply_splash_damage(hit_pos, collider)
 		else:
 			TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
 			if show_cam:
 				shooter.hud.show_hitcam(false, false, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [])
 			if spec.blast_radius > 6.0:
 				TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale)
+			_apply_splash_damage(hit_pos)
 		_cleanup_and_free()
 		return
 
@@ -179,14 +188,18 @@ func _handle_hit(hit: Dictionary):
 		if dist < 85.0:
 			cam.add_shake((1.0 - dist / 85.0) * 0.30 * clamp(spec.blast_scale, 0.5, 1.5))
 
-	if spec.blast_radius > 0.0:
-		for t in get_tree().get_nodes_in_group("tank"):
-			if t != shooter and is_instance_valid(t) and t.has_method("receive_he_splash"):
-				var d = t.global_position.distance_to(hit_pos)
-				if d <= spec.blast_radius:
-					t.receive_he_splash(hit_pos, spec)
+	_apply_splash_damage(hit_pos)
 
 	_cleanup_and_free()
+
+func _apply_splash_damage(hit_pos: Vector3, excluded_target: Node = null):
+	if spec.get("blast_radius", 0.0) <= 0.0:
+		return
+	for target in get_tree().get_nodes_in_group("tank"):
+		if target == shooter or target == excluded_target or not is_instance_valid(target):
+			continue
+		if target.has_method("receive_he_splash") and target.global_position.distance_to(hit_pos) <= spec.blast_radius:
+			target.receive_he_splash(hit_pos, spec)
 
 func _cleanup_and_free():
 	if is_instance_valid(trail):

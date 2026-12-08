@@ -2,10 +2,11 @@ extends CharacterBody3D
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankShell = preload("res://scripts/tank_shell.gd")
+const TankVFX = preload("res://scripts/tank_vfx.gd")
 
 const MIN_SPEED := 0.0
 const TAKEOFF_SPEED := 38.0
-const MAX_SPEED := 165.0
+const MAX_SPEED := 980.0 / 3.6
 const GRAVITY := 18.0
 
 const CANNON_SPEC := {
@@ -27,12 +28,15 @@ var muzzle: Node3D
 
 var throttle := 0.0
 var current_speed := 0.0
+var health := 100.0
+var is_dead := false
 var pitch_input := 0.0
 var yaw_input := 0.0
 var fire_timer := 0.0
 
 func _ready():
 	add_to_group("tank")
+	add_to_group("player")
 	mats = GameMaterials.new()
 	_build_plane()
 
@@ -102,6 +106,8 @@ func _input(event):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _physics_process(delta):
+	if is_dead:
+		return
 	var thr_in = int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))
 	throttle = clamp(throttle + thr_in * 0.45 * delta, 0.0, 1.0)
 	var target_speed = lerp(MIN_SPEED, MAX_SPEED, throttle)
@@ -132,3 +138,42 @@ func _physics_process(delta):
 			sh.position = muzzle.global_position
 			get_tree().current_scene.add_child(sh)
 			sh.setup(self, mats, null, get_node_or_null("../World"), CANNON_SPEC, fwd, true)
+
+func receive_mg_hit(_hit_pos: Vector3, _hit_normal: Vector3, _ray_dir: Vector3, spec: Dictionary, speed: float) -> bool:
+	_receive_projectile_damage(spec, speed)
+	return true
+
+func receive_projectile_hit(_hit_pos: Vector3, spec: Dictionary, speed: float):
+	_receive_projectile_damage(spec, speed)
+
+func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
+	var blast_radius: float = spec.get("blast_radius", 0.0)
+	var distance = global_position.distance_to(hit_pos)
+	if blast_radius > 0.0 and distance < blast_radius and spec.get("explosive_kg", 0.0) >= 5.0:
+		_receive_projectile_damage(spec, spec.get("muzzle_speed", 0.0) * (1.0 - distance / blast_radius))
+
+func _receive_projectile_damage(spec: Dictionary, speed: float):
+	if is_dead:
+		return
+	var damage = max(10.0, spec.get("penetration", 0.0) * clamp(speed / max(spec.get("muzzle_speed", 1.0), 1.0), 0.25, 1.0) * 0.4 + spec.get("explosive_kg", 0.0) * 8.0)
+	health = max(0.0, health - damage)
+	if health <= 0.0:
+		is_dead = true
+		remove_from_group("player")
+		TankVFX.spawn_explosion(self, mats, global_position + Vector3(0.0, 1.0, 0.0), 1.8)
+		velocity = Vector3.ZERO
+		set_physics_process(false)
+		get_tree().create_timer(2.0).timeout.connect(_respawn)
+
+func _respawn():
+	if not is_inside_tree():
+		return
+	health = 100.0
+	current_speed = 0.0
+	throttle = 0.0
+	velocity = Vector3.ZERO
+	global_position = Vector3(0.0, 2.0, -1000.0)
+	rotation = Vector3(0.0, PI, 0.0)
+	is_dead = false
+	add_to_group("player")
+	set_physics_process(true)

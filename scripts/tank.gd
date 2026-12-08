@@ -10,8 +10,11 @@ const ArmorMath = preload("res://scripts/tank_armor.gd")
 const TankSFX = preload("res://scripts/tank_sfx.gd")
 
 # ===== TANK FİZİK AYARLARI =====
-const MAX_FORWARD_SPEED = 11.0   # ~40 km/h
-const MAX_REVERSE_SPEED = 5.0    # ~18 km/h
+const PLAYER_TANK_STATS = {
+	"light": {"forward_speed": 56.0 / 3.6, "reverse_speed": 24.0 / 3.6, "reload_time": 1.6},
+	"medium": {"forward_speed": 40.0 / 3.6, "reverse_speed": 18.0 / 3.6, "reload_time": 2.0},
+	"heavy": {"forward_speed": 28.0 / 3.6, "reverse_speed": 12.0 / 3.6, "reload_time": 2.8},
+}
 const ENGINE_ACCEL = 6.5
 const BRAKE_DECEL = 15.0
 const COAST_DRAG = 3.2
@@ -32,6 +35,8 @@ var sfx: Node
 @onready var hud: TankHUD = get_node_or_null("../HUD")
 
 var tank_class := "medium"
+var max_forward_speed: float = 40.0 / 3.6
+var max_reverse_speed: float = 18.0 / 3.6
 var crew_hp := [1.0, 1.0, 1.0, 1.0] # 0:Driver, 1:Gunner, 2:Loader, 3:Commander
 var modules := {"turret_ring": 1.0, "barrel": 1.0, "left_track": 1.0, "right_track": 1.0, "engine": 1.0, "transmission": 1.0, "ammo_left": 1.0, "ammo_right": 1.0}
 var current_speed = 0.0
@@ -57,7 +62,11 @@ func _ready():
 		return
 	if get_tree().root.has_meta("selected_tank_class"):
 		tank_class = get_tree().root.get_meta("selected_tank_class")
+	var tank_stats: Dictionary = PLAYER_TANK_STATS.get(tank_class, PLAYER_TANK_STATS["medium"])
+	max_forward_speed = float(tank_stats["forward_speed"])
+	max_reverse_speed = float(tank_stats["reverse_speed"])
 	add_to_group("tank")
+	add_to_group("player")
 	floor_snap_length = 0.85
 	floor_max_angle = deg_to_rad(45.0)
 
@@ -69,6 +78,7 @@ func _ready():
 	tank_cam.setup(self)
 
 	weapon = TankWeapon.new()
+	weapon.reload_time = float(tank_stats["reload_time"])
 	sfx = Node.new()
 	sfx.set_script(TankSFX)
 	add_child(sfx)
@@ -116,13 +126,13 @@ func _physics_process(delta):
 
 	if sfx != null:
 		var thr = int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))
-		sfx.update_engine(delta, engine_rpm, current_speed, MAX_FORWARD_SPEED, thr, modules["engine"] >= 0.20)
+		sfx.update_engine(delta, engine_rpm, current_speed, max_forward_speed, thr, modules["engine"] >= 0.20)
 
 	var zoom_t = tank_cam.update(
 		delta,
 		global_position,
 		model.cupola.global_position,
-		current_speed / MAX_FORWARD_SPEED,
+		current_speed / max_forward_speed,
 		get_world_3d(),
 		get_rid()
 	)
@@ -145,7 +155,7 @@ func _physics_process(delta):
 	if hud != null:
 		hud.update_hud(
 			weapon.reload_timer,
-			weapon.RELOAD_TIME,
+			weapon.reload_time,
 			pen_status,
 			current_speed,
 			int(round(engine_rpm)),
@@ -180,7 +190,7 @@ func _update_track_physics(delta: float):
 
 	var prev_speed = current_speed
 	if throttle != 0:
-		var target_speed = (MAX_FORWARD_SPEED if throttle > 0 else -MAX_REVERSE_SPEED) * driver_mult
+		var target_speed = (max_forward_speed if throttle > 0 else -max_reverse_speed) * driver_mult
 		if steer != 0:
 			target_speed *= 0.82
 		var rate = BRAKE_DECEL if sign(throttle) != sign(current_speed) and abs(current_speed) > 0.5 else ENGINE_ACCEL
@@ -287,16 +297,29 @@ func receive_armor_hit(hit_pos: Vector3, ray_dir: Vector3, spec: Dictionary) -> 
 	return {"names": names, "hit_ammo": res.hit_ammo, "damaged_mods": res.damaged_mods}
 
 func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
-	if global_position.distance_to(hit_pos) < 5.5 and spec.explosive_kg >= 5.0:
+	var blast_radius: float = spec.get("blast_radius", 0.0)
+	var distance = global_position.distance_to(hit_pos)
+	if blast_radius > 0.0 and distance < blast_radius and spec.explosive_kg >= 5.0:
 		tank_cam.add_shake(0.35)
+		var hit_chance = 0.35 * (1.0 - distance / blast_radius)
 		for i in range(crew_hp.size()):
-			if crew_hp[i] >= 0.20 and randf() < 0.35:
+			if crew_hp[i] >= 0.20 and randf() < hit_chance:
 				crew_hp[i] = 0.0
 				break
 		_check_crew_status(false)
 
-func receive_mg_hit(_hit_pos: Vector3):
-	pass
+func receive_mg_hit(hit_pos: Vector3, hit_normal: Vector3, ray_dir: Vector3, spec: Dictionary, speed: float) -> bool:
+	var hit = ArmorMath.evaluate_hit(spec, self, hit_pos, hit_normal, ray_dir, speed)
+	if hit.pen_mm < hit.effective_mm * 0.9:
+		return false
+	var result = ArmorMath.apply_internal_spall(self, crew_hp, modules, hit_pos, ray_dir, spec)
+	model.set_barrel_damaged(modules["barrel"] < 0.20)
+	model.set_track_damaged(-1, modules["left_track"] < 0.20)
+	model.set_track_damaged(1, modules["right_track"] < 0.20)
+	if xray_enabled:
+		model.update_xray_crew(crew_hp)
+	_check_crew_status(result.hit_ammo)
+	return true
 
 func _check_crew_status(ammo_rack := false):
 	var alive := 0

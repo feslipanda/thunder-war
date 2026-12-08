@@ -9,6 +9,7 @@ var mats: GameMaterials
 var terrain_noise: FastNoiseLite
 var building_rects: Array[Rect2] = []
 var bunker_rects: Array[Rect2] = []
+var occupied_spawn_zones: Array[Dictionary] = []
 var minimap_terrain_tex: ImageTexture
 
 func _ready():
@@ -30,6 +31,35 @@ func _ready():
 	spawn_trees(90)
 	spawn_targets(6, Vector3.ZERO)
 	build_airfield_1km()
+
+func _can_place_world_object(pos: Vector2, radius: float) -> bool:
+	if abs(pos.x) + radius > ARENA_HALF_SIZE - 4.0 or abs(pos.y) + radius > ARENA_HALF_SIZE - 4.0:
+		return false
+	for zone in occupied_spawn_zones:
+		var zone_pos: Vector2 = zone["position"]
+		if pos.distance_to(zone_pos) < radius + float(zone["radius"]):
+			return false
+	for rect in building_rects:
+		var closest = Vector2(
+			clampf(pos.x, rect.position.x, rect.end.x),
+			clampf(pos.y, rect.position.y, rect.end.y)
+		)
+		if pos.distance_to(closest) < radius:
+			return false
+	return true
+
+func _reserve_world_object(pos: Vector2, radius: float):
+	occupied_spawn_zones.append({"position": pos, "radius": radius})
+
+func _find_open_spawn_position(min_dist: float, max_dist: float, radius: float) -> Vector2:
+	for _attempt in range(48):
+		var angle = randf() * TAU
+		var dist = randf_range(min_dist, max_dist)
+		var pos = Vector2(cos(angle) * dist, sin(angle) * dist)
+		if _can_place_world_object(pos, radius):
+			_reserve_world_object(pos, radius)
+			return pos
+	return Vector2.INF
 
 func get_terrain_height(x: float, z: float) -> float:
 	var box_dist = max(abs(x), abs(z))
@@ -236,16 +266,17 @@ func build_arena_bounds():
 		add_child(wall)
 
 func spawn_bunkers(count: int):
-	for i in count:
-		var angle = (float(i) / count) * TAU + randf_range(-0.2, 0.2)
-		var dist = randf_range(115.0, 175.0)
-		var bx = cos(angle) * dist
-		var bz = sin(angle) * dist
+	for _i in count:
+		var spawn_pos = _find_open_spawn_position(115.0, 175.0, 6.0)
+		if spawn_pos == Vector2.INF:
+			continue
+		var bx = spawn_pos.x
+		var bz = spawn_pos.y
 		var by = get_terrain_height(bx, bz)
 
 		var bunker = StaticBody3D.new()
 		bunker.position = Vector3(bx, by, bz)
-		bunker.rotation.y = angle + PI
+		bunker.rotation.y = atan2(bz, bx) + PI
 		bunker_rects.append(Rect2(bx - 4.0, bz - 4.0, 8.0, 8.0))
 
 		var wall_l = GameMaterials.make_box(Vector3(1.2, 2.8, 7.0), mats.mat_concrete)
@@ -287,11 +318,12 @@ func spawn_hedgehogs(count: int):
 
 	var rots = [Vector3(45, 0, 35), Vector3(-45, 60, -35), Vector3(35, -60, 45)]
 	var idx = 0
-	for i in count:
-		var angle = randf() * TAU
-		var dist = randf_range(95.0, 155.0)
-		var hx = cos(angle) * dist
-		var hz = sin(angle) * dist
+	for _i in count:
+		var spawn_pos = _find_open_spawn_position(95.0, 155.0, 2.5)
+		if spawn_pos == Vector2.INF:
+			continue
+		var hx = spawn_pos.x
+		var hz = spawn_pos.y
 		var hy = get_terrain_height(hx, hz)
 		var yaw = randf() * TAU
 		var base_pos = Vector3(hx, hy + 0.8, hz)
@@ -308,6 +340,7 @@ func spawn_hedgehogs(count: int):
 		col.position = base_pos
 		hh_body.add_child(col)
 
+	mm.instance_count = idx
 	var mmi = MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 340.0
@@ -363,15 +396,29 @@ func spawn_obstacles(count: int):
 
 	var r_idx = 0
 	var b_idx = 0
-	for i in count:
-		var angle = randf() * TAU
-		var dist = randf_range(108.0, ARENA_HALF_SIZE - 25.0)
-		var ox = cos(angle) * dist
-		var oz = sin(angle) * dist
+	for _i in count:
+		var is_barrier = _i % 2 == 0 and b_idx < barrier_count
+		var size := Vector3.ZERO
+		var sx := 0.0
+		var sy := 0.0
+		var sz := 0.0
+		var radius: float
+		if is_barrier:
+			size = Vector3(randf_range(4.0, 7.0), randf_range(1.6, 2.6), randf_range(1.4, 2.2))
+			radius = Vector2(size.x, size.z).length() * 0.5
+		else:
+			sx = randf_range(2.2, 4.2)
+			sy = randf_range(1.6, 3.2)
+			sz = randf_range(2.2, 4.2)
+			radius = max(sx, sz)
+		var spawn_pos = _find_open_spawn_position(108.0, ARENA_HALF_SIZE - 25.0, radius)
+		if spawn_pos == Vector2.INF:
+			continue
+		var ox = spawn_pos.x
+		var oz = spawn_pos.y
 		var oy = get_terrain_height(ox, oz)
 
-		if i % 2 == 0 and b_idx < barrier_count:
-			var size = Vector3(randf_range(4.0, 7.0), randf_range(1.6, 2.6), randf_range(1.4, 2.2))
+		if is_barrier and b_idx < barrier_count:
 			var yaw = randf_range(-0.5, 0.5)
 			var xf = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)).scaled(size), Vector3(ox, oy + size.y * 0.45, oz))
 			mm_barriers.set_instance_transform(b_idx, xf)
@@ -384,9 +431,6 @@ func spawn_obstacles(count: int):
 			col.transform = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), Vector3(ox, oy + size.y * 0.45, oz))
 			obs_body.add_child(col)
 		else:
-			var sx = randf_range(2.2, 4.2)
-			var sy = randf_range(1.6, 3.2)
-			var sz = randf_range(2.2, 4.2)
 			var yaw = randf() * TAU
 			var xf = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)).scaled(Vector3(sx, sy, sz)), Vector3(ox, oy + sy * 0.35, oz))
 			mm_rocks.set_instance_transform(r_idx, xf)
@@ -399,6 +443,8 @@ func spawn_obstacles(count: int):
 			col.position = Vector3(ox, oy + sy * 0.35, oz)
 			obs_body.add_child(col)
 
+	mm_rocks.instance_count = r_idx
+	mm_barriers.instance_count = b_idx
 	var mmi_r = MultiMeshInstance3D.new()
 	mmi_r.multimesh = mm_rocks
 	mmi_r.visibility_range_end = 420.0
@@ -440,15 +486,18 @@ func spawn_trees(count: int):
 	add_child(trees_body)
 
 	var cone_idx = 0
-	for i in count:
-		var angle = randf() * TAU
-		var dist = randf_range(115.0, ARENA_HALF_SIZE - 14.0)
-		var tx = cos(angle) * dist
-		var tz = sin(angle) * dist
-		var ty = get_terrain_height(tx, tz)
+	var tree_idx = 0
+	for _i in count:
 		var s = randf_range(0.9, 1.65)
+		var spawn_pos = _find_open_spawn_position(115.0, ARENA_HALF_SIZE - 14.0, 2.2 * s)
+		if spawn_pos == Vector2.INF:
+			continue
+		var tx = spawn_pos.x
+		var tz = spawn_pos.y
+		var ty = get_terrain_height(tx, tz)
 
-		mm_trunks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(tx, ty + 1.9 * s, tz)))
+		mm_trunks.set_instance_transform(tree_idx, Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(tx, ty + 1.9 * s, tz)))
+		tree_idx += 1
 
 		for tier in range(3):
 			var cs = s * (1.0 - tier * 0.22)
@@ -464,6 +513,8 @@ func spawn_trees(count: int):
 		col.position = Vector3(tx, ty + 1.9 * s, tz)
 		trees_body.add_child(col)
 
+	mm_trunks.instance_count = tree_idx
+	mm_cones.instance_count = cone_idx
 	var mmi_t = MultiMeshInstance3D.new()
 	mmi_t.multimesh = mm_trunks
 	mmi_t.visibility_range_end = 420.0
@@ -481,24 +532,35 @@ func spawn_targets(count: int, around_pos: Vector3):
 	var classes = ["light", "medium", "heavy", "medium", "light", "heavy"]
 
 	for i in count:
-		var tx: float
-		var tz: float
-		var lane = street_lanes[randi() % street_lanes.size()]
-		if randf() < 0.65:
-			if randf() < 0.5:
-				tx = lane + randf_range(-3.0, 3.0)
-				tz = randf_range(-90.0, 90.0)
+		var spawn_pos := Vector2.INF
+		for _attempt in range(48):
+			var tx: float
+			var tz: float
+			var lane = street_lanes[randi() % street_lanes.size()]
+			if randf() < 0.65:
+				if randf() < 0.5:
+					tx = lane + randf_range(-3.0, 3.0)
+					tz = randf_range(-90.0, 90.0)
+				else:
+					tx = randf_range(-90.0, 90.0)
+					tz = lane + randf_range(-3.0, 3.0)
 			else:
-				tx = randf_range(-90.0, 90.0)
-				tz = lane + randf_range(-3.0, 3.0)
-		else:
-			var angle = randf() * TAU
-			var dist = randf_range(110.0, 175.0)
-			tx = cos(angle) * dist
-			tz = sin(angle) * dist
+				var angle = randf() * TAU
+				var dist = randf_range(110.0, 175.0)
+				tx = cos(angle) * dist
+				tz = sin(angle) * dist
 
-		if Vector2(tx - around_pos.x, tz - around_pos.z).length() < 36.0:
-			tx += 45.0 if tx >= 0.0 else -45.0
+			if Vector2(tx - around_pos.x, tz - around_pos.z).length() < 36.0:
+				tx += 45.0 if tx >= 0.0 else -45.0
+			var candidate = Vector2(tx, tz)
+			if _can_place_world_object(candidate, 6.0):
+				spawn_pos = candidate
+				_reserve_world_object(candidate, 6.0)
+				break
+		if spawn_pos == Vector2.INF:
+			continue
+		var tx = spawn_pos.x
+		var tz = spawn_pos.y
 
 		var ty = get_terrain_height(tx, tz) + 0.3
 		var bot = CharacterBody3D.new()
