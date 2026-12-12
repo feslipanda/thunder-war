@@ -3,17 +3,15 @@
 [ext_resource type="Script" uid="uid://dxxrc0f66wljj" path="res://scripts/tank.gd" id="1_o5qli"]
 [ext_resource type="Script" uid="uid://bbp55trfdbqw8" path="res://scripts/world_builder.gd" id="2_world"]
 [ext_resource type="Script" uid="uid://ca3igy04cs5iy" path="res://scripts/hud.gd" id="3_hud"]
-[ext_resource type="Shader" uid="uid://q6xvdudsv8e4" path="res://shaders/sky_clouds.gdshader" id="4_sky"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
-shader = ExtResource("4_sky")
-shader_parameter/sky_top = Color(0.16, 0.42, 0.8, 1)
-shader_parameter/sky_horizon = Color(0.68, 0.8, 0.9, 1)
-shader_parameter/ground_color = Color(0.28, 0.25, 0.19, 1)
-shader_parameter/sun_color = Color(1, 0.94, 0.82, 1)
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_main"]
+sky_top_color = Color(0.16, 0.42, 0.8, 1)
+sky_horizon_color = Color(0.68, 0.8, 0.9, 1)
+ground_bottom_color = Color(0.28, 0.25, 0.19, 1)
+ground_horizon_color = Color(0.58, 0.66, 0.73, 1)
+use_debanding = true
 
 [sub_resource type="Sky" id="Sky_sugp2"]
-sky_material = SubResource("ShaderMaterial_sky")
+sky_material = SubResource("ProceduralSkyMaterial_main")
 
 [sub_resource type="Environment" id="Environment_jyhfs"]
 background_mode = 2
@@ -28,11 +26,9 @@ ssao_radius = 1.5
 ssao_intensity = 1.8
 ssil_enabled = false
 ssil_intensity = 0.5
-glow_intensity = 0.35
-glow_bloom = 0.15
 fog_enabled = true
 fog_light_color = Color(0.72, 0.78, 0.84, 1)
-fog_density = 0.0012
+fog_density = 0.00035
 fog_aerial_perspective = 0.65
 adjustment_enabled = true
 adjustment_contrast = 1.12

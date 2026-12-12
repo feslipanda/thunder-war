@@ -2,6 +2,7 @@ extends Node3D
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankModel = preload("res://scripts/tank_model.gd")
+const VehicleSpecs = preload("res://scripts/vehicle_specs.gd")
 
 const TANK_HANGAR_POS := Vector3(0.0, 0.0, 0.0)
 const AIRFIELD_POS := Vector3(680.0, 50.0, -680.0)
@@ -12,28 +13,16 @@ const VEHICLES := {
 		{
 			"id": "light",
 			"name": "Hafif Tank (M24)",
-			"max_speed": "56 km/h",
-			"forward_speed": "56 km/h",
-			"reverse_speed": "24 km/h",
-			"reload": "1.6 sn",
 			"optics": "3.0x - 6.0x",
 		},
 		{
 			"id": "medium",
 			"name": "Orta Tank (Panther)",
-			"max_speed": "40 km/h",
-			"forward_speed": "40 km/h",
-			"reverse_speed": "18 km/h",
-			"reload": "2.0 sn",
 			"optics": "4.0x - 8.0x",
 		},
 		{
 			"id": "heavy",
 			"name": "Ağır Tank (Tiger II)",
-			"max_speed": "28 km/h",
-			"forward_speed": "28 km/h",
-			"reverse_speed": "12 km/h",
-			"reload": "2.8 sn",
 			"optics": "5.0x - 10.0x",
 		},
 	],
@@ -41,10 +30,6 @@ const VEHICLES := {
 		{
 			"id": "fighter",
 			"name": "Avcı Uçağı (F-86)",
-			"max_speed": "980 km/h",
-			"forward_speed": "980 km/h",
-			"reverse_speed": "-",
-			"reload": "0.10 sn (20mm)",
 			"optics": "Reflektör Nişangah",
 		},
 	],
@@ -192,7 +177,9 @@ func _spawn_all_tanks():
 		dummy.position = TANK_SLOTS[i]
 		tank_preview_holder.add_child(dummy)
 		var tm = TankModel.new()
-		tm.build(dummy, mats, false, VEHICLES["tank"][i]["id"], 4)
+		var tank_class: String = VEHICLES["tank"][i]["id"]
+		var tank_stats: Dictionary = VehicleSpecs.TANKS[tank_class]
+		tm.build(dummy, mats, false, tank_class, tank_stats["crew_count"])
 
 func _spawn_trees_and_desert():
 	# Etrafa ağaçlar
@@ -221,7 +208,8 @@ func _spawn_trees_and_desert():
 		bot.rotation.y = deg_to_rad(90.0 if i % 2 == 0 else -90.0)
 		add_child(bot)
 		var tm = TankModel.new()
-		tm.build(bot, mats, true, classes[i], 4)
+		var tank_stats: Dictionary = VehicleSpecs.TANKS[classes[i]]
+		tm.build(bot, mats, true, classes[i], tank_stats["crew_count"])
 		bg_tanks.append({"node": bot, "model": tm, "dir": 1.0 if i % 2 == 0 else -1.0, "speed": 6.0 + float(i) * 2.0})
 
 func _spawn_plane_preview():
@@ -444,13 +432,30 @@ func _refresh_ui():
 	var list: Array = VEHICLES[current_mode]
 	var sel_idx := selected_tank_idx if current_mode == "tank" else selected_plane_idx
 	var v: Dictionary = list[sel_idx]
+	var max_speed_text: String
+	var forward_speed_text: String
+	var reverse_speed_text: String
+	var reload_text: String
+	if current_mode == "tank":
+		var tank_stats: Dictionary = VehicleSpecs.TANKS[v["id"]]
+		var forward_kmh := int(round(tank_stats["forward_speed_mps"] * 3.6))
+		var reverse_kmh := int(round(tank_stats["reverse_speed_mps"] * 3.6))
+		max_speed_text = "%d km/h" % forward_kmh
+		forward_speed_text = max_speed_text
+		reverse_speed_text = "%d km/h" % reverse_kmh
+		reload_text = "%.1f sn" % tank_stats["reload_time"]
+	else:
+		max_speed_text = "%d km/h" % int(round(VehicleSpecs.PLANE["max_speed_mps"] * 3.6))
+		forward_speed_text = max_speed_text
+		reverse_speed_text = "-"
+		reload_text = "%.2f sn (20mm)" % VehicleSpecs.PLANE["gun_reload_time"]
 
 	info_name_lbl.text = v["name"]
 	info_stats_lbl.text = "Maksimum Hız: %s\nİleri Hız: %s\nGeri Hız: %s\nYükleme Süresi: %s\nOptikler: %s" % [
-		v["max_speed"],
-		v["forward_speed"],
-		v["reverse_speed"],
-		v["reload"],
+		max_speed_text,
+		forward_speed_text,
+		reverse_speed_text,
+		reload_text,
 		v["optics"],
 	]
 

@@ -5,8 +5,9 @@ const TankVFX = preload("res://scripts/tank_vfx.gd")
 const TankCamera = preload("res://scripts/tank_camera.gd")
 const TankShell = preload("res://scripts/tank_shell.gd")
 
-const RELOAD_TIME = 2.0
 const MG_FIRE_INTERVAL = 0.085
+
+var reload_time := 2.0
 
 const SHELL_TYPES = [
 	{
@@ -87,7 +88,7 @@ func update(delta: float, barrel_group: Node3D, reload_mult := 1.0):
 func fire(tank: CharacterBody3D, muzzle: Node3D, mats: GameMaterials, cam: TankCamera, world: Node) -> bool:
 	if reload_timer > 0.0:
 		return false
-	reload_timer = RELOAD_TIME
+	reload_timer = reload_time
 	barrel_recoil = 0.65
 	if cam != null:
 		cam.add_shake(0.24)

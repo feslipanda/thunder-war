@@ -12,6 +12,7 @@ var spec: Dictionary
 var bounces := 0
 var life := 4.5
 var is_mg := false
+var use_tracer_model := false
 
 var shooter: CharacterBody3D
 var shooter_rid: RID
@@ -20,7 +21,7 @@ var cam: TankCamera
 var world: Node
 var trail: CPUParticles3D
 
-func setup(p_shooter: CharacterBody3D, p_mats: GameMaterials, p_cam: TankCamera, p_world: Node, p_spec: Dictionary, dir: Vector3, p_is_mg := false):
+func setup(p_shooter: CharacterBody3D, p_mats: GameMaterials, p_cam: TankCamera, p_world: Node, p_spec: Dictionary, dir: Vector3, p_is_mg := false, p_use_tracer_model := false):
 	shooter = p_shooter
 	shooter_rid = p_shooter.get_rid()
 	mats = p_mats
@@ -28,12 +29,13 @@ func setup(p_shooter: CharacterBody3D, p_mats: GameMaterials, p_cam: TankCamera,
 	world = p_world
 	spec = p_spec
 	is_mg = p_is_mg
+	use_tracer_model = p_is_mg or p_use_tracer_model
 
 	vel = dir * spec.muzzle_speed
 	gravity = spec.gravity
 	drag = spec.drag
 
-	if is_mg:
+	if use_tracer_model:
 		life = 1.6
 		var tracer = MeshInstance3D.new()
 		tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -111,6 +113,11 @@ func _physics_process(delta):
 
 	var query = PhysicsRayQueryParameters3D.create(global_position, next_pos)
 	query.exclude = [shooter_rid]
+	query.collide_with_areas = true
+	if shooter != null and "model" in shooter and shooter.model != null:
+		for area in shooter.model.hit_areas:
+			if is_instance_valid(area):
+				query.exclude.append(area.get_rid())
 	var hit = get_world_3d().direct_space_state.intersect_ray(query)
 
 	if hit:
@@ -123,6 +130,8 @@ func _handle_hit(hit: Dictionary):
 	var hit_pos: Vector3 = hit.position
 	var hit_normal: Vector3 = hit.normal
 	var collider: Object = hit.collider
+	if collider is Area3D and collider.has_meta("tank_root"):
+		collider = collider.get_meta("tank_root")
 
 	if is_mg:
 		TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)

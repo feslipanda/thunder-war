@@ -1,5 +1,7 @@
 extends RefCounted
 
+const VehicleSpecs = preload("res://scripts/vehicle_specs.gd")
+
 # Mürettebat yerel konumları (maksimum 5 kişiye kadar: 0:Sürücü, 1:Silahçı, 2:Yükleyici, 3:Komutan, 4:Telsizci)
 const CREW_NAMES = ["Sürücü", "Silahçı", "Yükleyici", "Komutan", "Telsizci"]
 const CREW_POSITIONS = [
@@ -29,7 +31,8 @@ static func get_health_color(hp: float) -> Color:
 
 static func get_armor_thickness_mm(tank_node: Node3D, hit_pos: Vector3, hit_normal: Vector3) -> float:
 	var tank_class: String = tank_node.get("tank_class") if "tank_class" in tank_node else "medium"
-	var local_pos = tank_node.to_local(hit_pos)
+	var tank_stats: Dictionary = VehicleSpecs.TANKS.get(tank_class, VehicleSpecs.TANKS["medium"])
+	var local_pos: Vector3 = tank_node.to_local(hit_pos) / tank_stats["model_scale"]
 	var local_n = (tank_node.global_transform.basis.inverse() * hit_normal).normalized()
 
 	var scale_mult = 1.0
@@ -92,7 +95,9 @@ static func evaluate_hit(spec: Dictionary, tank_node: Node3D, hit_pos: Vector3, 
 	return {"status": status, "ricochet": false, "effective_mm": effective_mm, "pen_mm": pen_mm}
 
 static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dictionary, hit_pos: Vector3, ray_dir: Vector3, spec: Dictionary) -> Dictionary:
-	var local_hit = tank_node.to_local(hit_pos)
+	var tank_class: String = tank_node.get("tank_class") if "tank_class" in tank_node else "medium"
+	var tank_stats: Dictionary = VehicleSpecs.TANKS.get(tank_class, VehicleSpecs.TANKS["medium"])
+	var local_hit: Vector3 = tank_node.to_local(hit_pos) / tank_stats["model_scale"]
 	var local_dir = (tank_node.global_transform.basis.inverse() * ray_dir).normalized()
 	var exp_kg: float = spec.get("explosive_kg", 0.0)
 	var burst_center = local_hit + local_dir * 1.4

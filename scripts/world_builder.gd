@@ -60,7 +60,7 @@ func build_minimap_texture():
 	minimap_terrain_tex = ImageTexture.create_from_image(img)
 
 func build_terrain():
-	var res = 64
+	var res = 128
 	var size = ARENA_HALF_SIZE * 2.0
 	var step = size / float(res)
 	var half = ARENA_HALF_SIZE
@@ -86,12 +86,12 @@ func build_terrain():
 			var uv11 = Vector2(float(gx + 1) / res, float(gz + 1) / res) * 44.0
 
 			st.set_uv(uv00); st.add_vertex(p00)
-			st.set_uv(uv10); st.add_vertex(p10)
 			st.set_uv(uv11); st.add_vertex(p11)
+			st.set_uv(uv10); st.add_vertex(p10)
 
 			st.set_uv(uv00); st.add_vertex(p00)
-			st.set_uv(uv11); st.add_vertex(p11)
 			st.set_uv(uv01); st.add_vertex(p01)
+			st.set_uv(uv11); st.add_vertex(p11)
 
 	st.generate_normals()
 	var terrain_mesh = st.commit()
@@ -101,10 +101,7 @@ func build_terrain():
 		[0.0, 0.38, 0.68, 1.0]
 	)
 	var gmat = StandardMaterial3D.new()
-	gmat.albedo_texture = GameMaterials.make_noise_tex(77, 0.03, 3, 256, false, 0.0, terrain_grad)
-	gmat.normal_enabled = true
-	gmat.normal_texture = GameMaterials.make_noise_tex(78, 0.09, 2, 128, true, 4.5)
-	gmat.normal_scale = 0.75
+	gmat.albedo_texture = GameMaterials.make_noise_tex(77, 0.03, 3, 512, false, 0.0, terrain_grad)
 	gmat.roughness = 0.94
 	gmat.metallic = 0.0
 

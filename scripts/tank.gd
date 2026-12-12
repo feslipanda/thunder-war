@@ -8,10 +8,9 @@ const TankHUD = preload("res://scripts/hud.gd")
 const TankVFX = preload("res://scripts/tank_vfx.gd")
 const ArmorMath = preload("res://scripts/tank_armor.gd")
 const TankSFX = preload("res://scripts/tank_sfx.gd")
+const VehicleSpecs = preload("res://scripts/vehicle_specs.gd")
 
 # ===== TANK FİZİK AYARLARI =====
-const MAX_FORWARD_SPEED = 11.0   # ~40 km/h
-const MAX_REVERSE_SPEED = 5.0    # ~18 km/h
 const ENGINE_ACCEL = 6.5
 const BRAKE_DECEL = 15.0
 const COAST_DRAG = 3.2
@@ -33,6 +32,8 @@ var sfx: Node
 
 var tank_class := "medium"
 var crew_hp := [1.0, 1.0, 1.0, 1.0] # 0:Driver, 1:Gunner, 2:Loader, 3:Commander
+var max_forward_speed := 40.0 / 3.6
+var max_reverse_speed := 18.0 / 3.6
 var modules := {"turret_ring": 1.0, "barrel": 1.0, "left_track": 1.0, "right_track": 1.0, "engine": 1.0, "transmission": 1.0, "ammo_left": 1.0, "ammo_right": 1.0}
 var current_speed = 0.0
 var angular_vel = 0.0
@@ -57,18 +58,26 @@ func _ready():
 		return
 	if get_tree().root.has_meta("selected_tank_class"):
 		tank_class = get_tree().root.get_meta("selected_tank_class")
+	var tank_stats: Dictionary = VehicleSpecs.TANKS.get(tank_class, VehicleSpecs.TANKS["medium"])
+	tank_class = "medium" if not VehicleSpecs.TANKS.has(tank_class) else tank_class
+	max_forward_speed = tank_stats["forward_speed_mps"]
+	max_reverse_speed = tank_stats["reverse_speed_mps"]
+	crew_hp.resize(tank_stats["crew_count"])
+	crew_hp.fill(1.0)
+	add_to_group("player")
 	add_to_group("tank")
 	floor_snap_length = 0.85
 	floor_max_angle = deg_to_rad(45.0)
 
 	mats = GameMaterials.new()
 	model = TankModel.new()
-	model.build(self, mats, false, tank_class, 4)
+	model.build(self, mats, false, tank_class, crew_hp.size())
 
 	tank_cam = TankCamera.new()
 	tank_cam.setup(self)
 
 	weapon = TankWeapon.new()
+	weapon.reload_time = tank_stats["reload_time"]
 	sfx = Node.new()
 	sfx.set_script(TankSFX)
 	add_child(sfx)
@@ -116,36 +125,38 @@ func _physics_process(delta):
 
 	if sfx != null:
 		var thr = int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))
-		sfx.update_engine(delta, engine_rpm, current_speed, MAX_FORWARD_SPEED, thr, modules["engine"] >= 0.20)
+		sfx.update_engine(delta, engine_rpm, current_speed, max_forward_speed, thr, modules["engine"] >= 0.20)
 
 	var zoom_t = tank_cam.update(
 		delta,
 		global_position,
 		model.cupola.global_position,
-		current_speed / MAX_FORWARD_SPEED,
+		current_speed / max_forward_speed,
 		get_world_3d(),
 		get_rid()
 	)
 
-	var aim_hit = tank_cam.get_aim_hit(get_world_3d(), get_rid())
+	var aim_hit = tank_cam.get_aim_hit(get_world_3d(), get_rid(), model.hit_areas)
 	var aim_point: Vector3 = aim_hit.position
 	_update_turret(aim_point, delta)
-	model.sync_barrel_collider(self)
 
 	# Crosshair zırh delme göstergesi (sadece canlı düşman tanklarda)
 	var pen_status := -1
-	if aim_hit.has("collider") and aim_hit.collider is Node and aim_hit.collider.is_in_group("enemy") and not ("is_dead" in aim_hit.collider and aim_hit.collider.is_dead):
+	var aim_collider = aim_hit.get("collider")
+	if aim_collider is Area3D and aim_collider.has_meta("tank_root"):
+		aim_collider = aim_collider.get_meta("tank_root")
+	if aim_collider is Node and aim_collider.is_in_group("enemy") and not ("is_dead" in aim_collider and aim_collider.is_dead):
 		var ray_dir = (aim_point - tank_cam.cam.global_position).normalized()
 		var dist = tank_cam.cam.global_position.distance_to(aim_point)
 		var spec = weapon.get_current_spec()
 		var est_speed = spec.muzzle_speed * max(0.35, 1.0 - spec.drag * (dist / spec.muzzle_speed))
-		var eval = ArmorMath.evaluate_hit(spec, aim_hit.collider, aim_point, aim_hit.normal, ray_dir, est_speed)
+		var eval = ArmorMath.evaluate_hit(spec, aim_collider, aim_point, aim_hit.normal, ray_dir, est_speed)
 		pen_status = eval.status
 
 	if hud != null:
 		hud.update_hud(
 			weapon.reload_timer,
-			weapon.RELOAD_TIME,
+			weapon.reload_time,
 			pen_status,
 			current_speed,
 			int(round(engine_rpm)),
@@ -180,7 +191,7 @@ func _update_track_physics(delta: float):
 
 	var prev_speed = current_speed
 	if throttle != 0:
-		var target_speed = (MAX_FORWARD_SPEED if throttle > 0 else -MAX_REVERSE_SPEED) * driver_mult
+		var target_speed = (max_forward_speed if throttle > 0 else -max_reverse_speed) * driver_mult
 		if steer != 0:
 			target_speed *= 0.82
 		var rate = BRAKE_DECEL if sign(throttle) != sign(current_speed) and abs(current_speed) > 0.5 else ENGINE_ACCEL
@@ -307,7 +318,7 @@ func _check_crew_status(ammo_rack := false):
 		TankVFX.spawn_explosion(self, mats, global_position + Vector3(0, 1.5, 0), 1.8)
 		if ammo_rack:
 			TankSFX.play_ammo_explosion(self, global_position)
-		crew_hp = [1.0, 1.0, 1.0, 1.0]
+		crew_hp.fill(1.0)
 		modules = {"turret_ring": 1.0, "barrel": 1.0, "left_track": 1.0, "right_track": 1.0, "engine": 1.0, "transmission": 1.0, "ammo_left": 1.0, "ammo_right": 1.0}
 		model.set_barrel_damaged(false)
 		model.set_track_damaged(-1, false)

@@ -2,10 +2,10 @@ extends CharacterBody3D
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankShell = preload("res://scripts/tank_shell.gd")
+const VehicleSpecs = preload("res://scripts/vehicle_specs.gd")
 
 const MIN_SPEED := 0.0
 const TAKEOFF_SPEED := 38.0
-const MAX_SPEED := 165.0
 const GRAVITY := 18.0
 
 const CANNON_SPEC := {
@@ -30,8 +30,13 @@ var current_speed := 0.0
 var pitch_input := 0.0
 var yaw_input := 0.0
 var fire_timer := 0.0
+var max_speed := 165.0
+var gun_reload_time := 0.09
 
 func _ready():
+	max_speed = VehicleSpecs.PLANE["max_speed_mps"]
+	gun_reload_time = VehicleSpecs.PLANE["gun_reload_time"]
+	add_to_group("player")
 	add_to_group("tank")
 	mats = GameMaterials.new()
 	_build_plane()
@@ -104,7 +109,7 @@ func _input(event):
 func _physics_process(delta):
 	var thr_in = int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))
 	throttle = clamp(throttle + thr_in * 0.45 * delta, 0.0, 1.0)
-	var target_speed = lerp(MIN_SPEED, MAX_SPEED, throttle)
+	var target_speed = lerp(MIN_SPEED, max_speed, throttle)
 	current_speed = move_toward(current_speed, target_speed, 28.0 * delta)
 
 	var roll_in = int(Input.is_physical_key_pressed(KEY_A)) - int(Input.is_physical_key_pressed(KEY_D))
@@ -126,9 +131,9 @@ func _physics_process(delta):
 		fire_timer -= delta
 	if Input.is_physical_key_pressed(KEY_SPACE) or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		if fire_timer <= 0.0:
-			fire_timer = 0.09
+			fire_timer = gun_reload_time
 			var sh = Node3D.new()
 			sh.set_script(TankShell)
 			sh.position = muzzle.global_position
 			get_tree().current_scene.add_child(sh)
-			sh.setup(self, mats, null, get_node_or_null("../World"), CANNON_SPEC, fwd, true)
+			sh.setup(self, mats, null, get_node_or_null("../World"), CANNON_SPEC, fwd, false, true)

@@ -92,11 +92,15 @@ func update(delta: float, tank_pos: Vector3, cupola_pos: Vector3, speed_ratio: f
 	cam.fov = lerp(base_fov, 25.0, smooth_t)
 	return smooth_t
 
-func get_aim_hit(world_3d: World3D, exclude_rid: RID) -> Dictionary:
+func get_aim_hit(world_3d: World3D, exclude_rid: RID, exclude_areas: Array[Area3D] = []) -> Dictionary:
 	var from = cam.global_position
 	var to = from - cam.global_transform.basis.z * 1200.0
 	var query = PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [exclude_rid]
+	query.collide_with_areas = true
+	for area in exclude_areas:
+		if is_instance_valid(area):
+			query.exclude.append(area.get_rid())
 	var hit = world_3d.direct_space_state.intersect_ray(query)
 	if hit:
 		return hit
