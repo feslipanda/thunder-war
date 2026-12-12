@@ -8,6 +8,7 @@ const TankHUD = preload("res://scripts/hud.gd")
 const TankVFX = preload("res://scripts/tank_vfx.gd")
 const ArmorMath = preload("res://scripts/tank_armor.gd")
 const TankSFX = preload("res://scripts/tank_sfx.gd")
+const WorldBuilder = preload("res://scripts/world_builder.gd")
 
 # ===== TANK FİZİK AYARLARI =====
 const PLAYER_TANK_STATS = {
@@ -55,7 +56,7 @@ func _ready():
 		var plane_script = preload("res://scripts/plane.gd")
 		var plane = CharacterBody3D.new()
 		plane.set_script(plane_script)
-		plane.position = Vector3(0.0, 2.0, -1000.0)
+		plane.position = WorldBuilder.AIRFIELD_SPAWN_POSITION
 		plane.rotation.y = PI # Savaş alanına (+Z) doğru baksın
 		get_parent().add_child.call_deferred(plane)
 		queue_free()

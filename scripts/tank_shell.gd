@@ -124,6 +124,10 @@ func _handle_hit(hit: Dictionary):
 	var hit_normal: Vector3 = hit.normal
 	var collider: Object = hit.collider
 
+	if collider is Node and collider.is_in_group("enemy_aircraft") and is_instance_valid(shooter) and shooter.is_in_group("enemy_aircraft"):
+		_cleanup_and_free()
+		return
+
 	if is_mg:
 		if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_mg_hit"):
 			collider.receive_mg_hit(hit_pos, hit_normal, vel.normalized(), spec, vel.length())

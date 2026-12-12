@@ -2,6 +2,7 @@ extends RefCounted
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankVFX = preload("res://scripts/tank_vfx.gd")
+const PBR_SHADER = preload("res://shaders/material_pbr.gdshader")
 
 var hull_pivot: Node3D
 var col_barrel: CollisionShape3D
@@ -57,6 +58,9 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 		else:
 			armor_m.albedo_color = Color(0.48, 0.41, 0.31)
 			armor_dark_m.albedo_color = Color(0.36, 0.30, 0.22)
+	else:
+		armor_m = mats.make_shader_material(PBR_SHADER, Color(0.28, 0.32, 0.23), 0.44, 0.42)
+		armor_dark_m = mats.make_shader_material(PBR_SHADER, Color(0.21, 0.24, 0.17), 0.48, 0.46)
 
 	var sc = 1.3
 	if tank_class == "light":

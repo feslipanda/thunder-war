@@ -1,5 +1,9 @@
 extends RefCounted
 
+const PBR_SHADER = preload("res://shaders/material_pbr.gdshader")
+const TERRAIN_SHADER = preload("res://shaders/terrain.gdshader")
+const FOLIAGE_SHADER = preload("res://shaders/foliage.gdshader")
+
 var mat_armor: StandardMaterial3D
 var mat_armor_dark: StandardMaterial3D
 var mat_gunmetal: StandardMaterial3D
@@ -15,11 +19,19 @@ var mat_target_plate: StandardMaterial3D
 var mat_target_mark: StandardMaterial3D
 var soft_particle_tex: GradientTexture2D
 var _particle_quad_cache: Dictionary = {}
+var _shader_material_cache: Dictionary = {}
+var terrain_shader_material: ShaderMaterial
+var foliage_shader_material: ShaderMaterial
 
 func _init():
 	_build_all()
 
 func _build_all():
+	terrain_shader_material = make_shader_material(TERRAIN_SHADER, Color(0.34, 0.38, 0.23), 0.90, 0.0)
+	terrain_shader_material.set_shader_parameter("rock_color", Color(0.42, 0.36, 0.26, 1.0))
+	terrain_shader_material.set_shader_parameter("dry_color", Color(0.46, 0.40, 0.28, 1.0))
+	foliage_shader_material = make_shader_material(FOLIAGE_SHADER, Color(0.16, 0.24, 0.10), 0.82, 0.0)
+	foliage_shader_material.set_shader_parameter("highlight_color", Color(0.28, 0.36, 0.16, 1.0))
 	soft_particle_tex = GradientTexture2D.new()
 	soft_particle_tex.width = 64
 	soft_particle_tex.height = 64
@@ -146,6 +158,18 @@ static func make_mat(color: Color, roughness := 0.7, metallic := 0.15, emission 
 		mat.emission_enabled = true
 		mat.emission = emission
 		mat.emission_energy_multiplier = emission_energy
+	return mat
+
+func make_shader_material(shader: Shader, color: Color, roughness := 0.7, metallic := 0.15) -> ShaderMaterial:
+	var key = "%s|%s|%.3f|%.3f" % [shader.resource_path, str(color), roughness, metallic]
+	if _shader_material_cache.has(key):
+		return _shader_material_cache[key]
+	var mat = ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("base_color", color)
+	mat.set_shader_parameter("roughness", roughness)
+	mat.set_shader_parameter("metallic", metallic)
+	_shader_material_cache[key] = mat
 	return mat
 
 func make_particle_quad(size := 1.0, unshaded := false) -> QuadMesh:

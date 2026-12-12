@@ -2,6 +2,7 @@ extends Node3D
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankModel = preload("res://scripts/tank_model.gd")
+const AircraftModel = preload("res://scripts/aircraft_model.gd")
 
 const TANK_HANGAR_POS := Vector3(0.0, 0.0, 0.0)
 const AIRFIELD_POS := Vector3(680.0, 50.0, -680.0)
@@ -229,53 +230,10 @@ func _spawn_plane_preview():
 		ch.queue_free()
 
 	var plane = Node3D.new()
+	plane.position.y = 0.25
 	plane_preview_holder.add_child(plane)
-
-	var body_mat = GameMaterials.make_mat(Color(0.58, 0.62, 0.66), 0.32, 0.78)
-	var dark_mat = mats.mat_gunmetal
-	var canopy_mat = GameMaterials.make_mat(Color(0.12, 0.22, 0.30), 0.1, 0.85)
-
-	# Gövde
-	var fuselage = GameMaterials.make_cyl(0.65, 8.5, body_mat, 14)
-	fuselage.rotation.x = deg_to_rad(90)
-	fuselage.position = Vector3(0, 1.35, 0)
-	plane.add_child(fuselage)
-
-	# Burun
-	var nose = GameMaterials.make_cone(0.65, 2.2, body_mat, 14)
-	nose.rotation.x = deg_to_rad(-90)
-	nose.position = Vector3(0, 1.35, -5.35)
-	plane.add_child(nose)
-
-	# Kokpit camı
-	var canopy = GameMaterials.make_capsule(0.45, 2.4, canopy_mat, 10, 6)
-	canopy.rotation.x = deg_to_rad(90)
-	canopy.position = Vector3(0, 1.95, -1.6)
-	plane.add_child(canopy)
-
-	# Ana kanatlar
-	var wing = GameMaterials.make_box(Vector3(10.5, 0.16, 2.1), body_mat)
-	wing.position = Vector3(0, 1.25, -0.3)
-	plane.add_child(wing)
-
-	# Kuyruk kanatları
-	var h_stab = GameMaterials.make_box(Vector3(3.8, 0.12, 1.1), body_mat)
-	h_stab.position = Vector3(0, 1.45, 3.6)
-	plane.add_child(h_stab)
-
-	var v_stab = GameMaterials.make_box(Vector3(0.14, 2.1, 1.4), body_mat)
-	v_stab.position = Vector3(0, 2.4, 3.5)
-	plane.add_child(v_stab)
-
-	# İniş takımları
-	for pos in [Vector3(0, 0.65, -3.2), Vector3(-1.4, 0.65, 0.6), Vector3(1.4, 0.65, 0.6)]:
-		var strut = GameMaterials.make_cyl(0.06, 0.9, dark_mat, 8)
-		strut.position = pos
-		plane.add_child(strut)
-		var wheel = GameMaterials.make_cyl(0.28, 0.18, mats.mat_track, 10)
-		wheel.rotation.z = deg_to_rad(90)
-		wheel.position = pos - Vector3(0, 0.4, 0)
-		plane.add_child(wheel)
+	var model = AircraftModel.new()
+	model.build(plane, mats)
 
 func _input(event):
 	if event is InputEventMouseButton:
@@ -374,7 +332,7 @@ func _build_ui():
 	ui.add_child(left_wrap)
 
 	info_panel = PanelContainer.new()
-	info_panel.custom_minimum_size = Vector2(265, 210)
+	info_panel.custom_minimum_size = Vector2(320, 300)
 	var p_sb = StyleBoxFlat.new()
 	p_sb.bg_color = Color(0.06, 0.08, 0.10, 0.86)
 	p_sb.border_color = Color(0.35, 0.40, 0.45, 0.8)
@@ -396,6 +354,7 @@ func _build_ui():
 	info_stats_lbl = Label.new()
 	info_stats_lbl.add_theme_font_size_override("font_size", 14)
 	info_stats_lbl.add_theme_color_override("font_color", Color(0.88, 0.90, 0.92))
+	info_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(info_stats_lbl)
 
 	info_toggle_btn = Button.new()
@@ -446,13 +405,19 @@ func _refresh_ui():
 	var v: Dictionary = list[sel_idx]
 
 	info_name_lbl.text = v["name"]
-	info_stats_lbl.text = "Maksimum Hız: %s\nİleri Hız: %s\nGeri Hız: %s\nYükleme Süresi: %s\nOptikler: %s" % [
+	var vehicle_stats = "Maksimum Hız: %s\nİleri Hız: %s\nGeri Hız: %s\nYükleme Süresi: %s\nOptikler: %s" % [
 		v["max_speed"],
 		v["forward_speed"],
 		v["reverse_speed"],
 		v["reload"],
 		v["optics"],
 	]
+	var controls = (
+		"\n\nKontroller\nW/S gaz · A/D yatış ve dönüş · Q/E dümen\nMouse nişan · ↑/↓ yunuslama · Sol tık ateş\nF flap · G iniş takımı · Space bomba · Esc imleç"
+		if current_mode == "plane"
+		else "\n\nKontroller\nW/S sürüş · A/D dönüş · Mouse nişan · Sol tık ateş\nSpace makineli · 1/2/3 mühimmat · O x-ray · Esc imleç"
+	)
+	info_stats_lbl.text = vehicle_stats + controls
 
 	for ch in cards_hbox.get_children():
 		ch.queue_free()

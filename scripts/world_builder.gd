@@ -2,8 +2,14 @@ extends Node3D
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const EnemyTank = preload("res://scripts/enemy_tank.gd")
+const EnemyPlane = preload("res://scripts/enemy_plane.gd")
 
 const ARENA_HALF_SIZE = 280.0
+const TERRAIN_HALF_SIZE = 3200.0
+const TERRAIN_RESOLUTION = 256
+const AIRFIELD_CENTER_Z := -2100.0
+const AIRFIELD_RUNWAY_LENGTH := 1500.0
+const AIRFIELD_SPAWN_POSITION := Vector3(0.0, 0.42, -2770.0)
 
 var mats: GameMaterials
 var terrain_noise: FastNoiseLite
@@ -30,7 +36,21 @@ func _ready():
 	spawn_obstacles(28)
 	spawn_trees(90)
 	spawn_targets(6, Vector3.ZERO)
-	build_airfield_1km()
+	build_airfield()
+	spawn_enemy_planes(3)
+
+func spawn_enemy_planes(count: int):
+	for i in range(count):
+		var phase = TAU * float(i) / float(count)
+		var orbit_radius = randf_range(135.0, 180.0)
+		var orbit_height = randf_range(130.0, 185.0)
+		var plane = CharacterBody3D.new()
+		plane.set_script(EnemyPlane)
+		plane.position = Vector3(cos(phase) * orbit_radius, orbit_height, sin(phase) * orbit_radius)
+		var tangent = Vector3(-sin(phase), 0.0, cos(phase))
+		plane.rotation.y = atan2(-tangent.x, -tangent.z)
+		add_child(plane)
+		plane.setup(mats, self, phase, orbit_radius, orbit_height)
 
 func _can_place_world_object(pos: Vector2, radius: float) -> bool:
 	if abs(pos.x) + radius > ARENA_HALF_SIZE - 4.0 or abs(pos.y) + radius > ARENA_HALF_SIZE - 4.0:
@@ -68,7 +88,13 @@ func get_terrain_height(x: float, z: float) -> float:
 
 	var h = (terrain_noise.get_noise_2d(x, z) + 0.35) * 18.0
 	var ridge = clamp((box_dist - 190.0) / 90.0, 0.0, 1.0) * 14.0
-	return max(0.0, h + ridge) * city_blend
+	var terrain_height = max(0.0, h + ridge) * city_blend
+	var airport_x_blend = clamp((abs(x) - 60.0) / 100.0, 0.0, 1.0)
+	airport_x_blend = airport_x_blend * airport_x_blend * (3.0 - 2.0 * airport_x_blend)
+	var airport_z_blend = clamp((abs(z - AIRFIELD_CENTER_Z) - AIRFIELD_RUNWAY_LENGTH * 0.5 - 100.0) / 250.0, 0.0, 1.0)
+	airport_z_blend = airport_z_blend * airport_z_blend * (3.0 - 2.0 * airport_z_blend)
+	var runway_flatten = (1.0 - airport_x_blend) * (1.0 - airport_z_blend)
+	return terrain_height * (1.0 - runway_flatten)
 
 func build_minimap_texture():
 	var s = 128
@@ -90,10 +116,10 @@ func build_minimap_texture():
 	minimap_terrain_tex = ImageTexture.create_from_image(img)
 
 func build_terrain():
-	var res = 64
-	var size = ARENA_HALF_SIZE * 2.0
+	var res = TERRAIN_RESOLUTION
+	var size = TERRAIN_HALF_SIZE * 2.0
 	var step = size / float(res)
-	var half = ARENA_HALF_SIZE
+	var half = TERRAIN_HALF_SIZE
 
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -126,17 +152,7 @@ func build_terrain():
 	st.generate_normals()
 	var terrain_mesh = st.commit()
 
-	var terrain_grad = GameMaterials.make_grad(
-		[Color(0.32, 0.28, 0.20), Color(0.36, 0.38, 0.23), Color(0.45, 0.40, 0.28), Color(0.28, 0.31, 0.19)],
-		[0.0, 0.38, 0.68, 1.0]
-	)
-	var gmat = StandardMaterial3D.new()
-	gmat.albedo_texture = GameMaterials.make_noise_tex(77, 0.03, 3, 256, false, 0.0, terrain_grad)
-	gmat.normal_enabled = true
-	gmat.normal_texture = GameMaterials.make_noise_tex(78, 0.09, 2, 128, true, 4.5)
-	gmat.normal_scale = 0.75
-	gmat.roughness = 0.94
-	gmat.metallic = 0.0
+	var gmat = mats.terrain_shader_material
 
 	var ground = StaticBody3D.new()
 	var gm = MeshInstance3D.new()
@@ -470,7 +486,7 @@ func spawn_trees(count: int):
 	cone_mesh.bottom_radius = 2.2
 	cone_mesh.height = 3.2
 	cone_mesh.radial_segments = 8
-	cone_mesh.material = mats.mat_foliage
+	cone_mesh.material = mats.foliage_shader_material
 
 	var mm_trunks = MultiMesh.new()
 	mm_trunks.transform_format = MultiMesh.TRANSFORM_3D
@@ -570,25 +586,25 @@ func spawn_targets(count: int, around_pos: Vector3):
 		bot.rotation.y = randf() * TAU
 		add_child(bot)
 
-func build_airfield_1km():
-	var af_pos = Vector3(0.0, 0.0, -1000.0)
+func build_airfield():
+	var af_pos = Vector3(0.0, 0.0, AIRFIELD_CENTER_Z)
 	var af_body = StaticBody3D.new()
 	af_body.position = af_pos
 	add_child(af_body)
 
-	var runway = GameMaterials.make_box(Vector3(36.0, 0.4, 240.0), mats.mat_asphalt)
+	var runway = GameMaterials.make_box(Vector3(42.0, 0.4, AIRFIELD_RUNWAY_LENGTH), mats.mat_asphalt)
 	runway.position = Vector3(0.0, 0.2, 0.0)
 	af_body.add_child(runway)
 
 	var col = CollisionShape3D.new()
 	var box = BoxShape3D.new()
-	box.size = Vector3(120.0, 1.0, 260.0)
+	box.size = Vector3(50.0, 1.0, AIRFIELD_RUNWAY_LENGTH + 20.0)
 	col.shape = box
 	col.position = Vector3(0.0, -0.1, 0.0)
 	af_body.add_child(col)
 
 	var line_mat = GameMaterials.make_mat(Color(0.88, 0.85, 0.7), 0.7, 0.0)
-	for i in range(-9, 10):
+	for i in range(-60, 61):
 		var stripe = GameMaterials.make_box(Vector3(0.6, 0.44, 6.0), line_mat)
-		stripe.position = Vector3(0.0, 0.22, float(i) * 12.0)
+		stripe.position = Vector3(0.0, 0.22, float(i) * 12.5)
 		af_body.add_child(stripe)

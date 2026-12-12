@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://c8hangar00001"]
 
-[ext_resource type="Script" path="res://scripts/hangar.gd" id="1_hangar"]
+[ext_resource type="Script" uid="uid://ds5wnsdth60l5" path="res://scripts/hangar.gd" id="1_hangar"]
 [ext_resource type="Shader" uid="uid://q6xvdudsv8e4" path="res://shaders/sky_clouds.gdshader" id="2_sky"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
@@ -26,13 +26,13 @@ fog_light_color = Color(0.72, 0.78, 0.84, 1)
 fog_density = 0.0012
 fog_aerial_perspective = 0.65
 
-[node name="Hangar" type="Node3D"]
+[node name="Hangar" type="Node3D" unique_id=739056122]
 script = ExtResource("1_hangar")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=906270649]
 environment = SubResource("Environment_hangar")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=355125501]
 transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
 light_color = Color(1, 0.94, 0.82, 1)
 light_energy = 2.0
