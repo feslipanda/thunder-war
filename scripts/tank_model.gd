@@ -3,10 +3,11 @@ extends RefCounted
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankVFX = preload("res://scripts/tank_vfx.gd")
 const ArmorMath = preload("res://scripts/tank_armor.gd")
+const VehicleSpecs = preload("res://scripts/vehicle_specs.gd")
 
 var hull_pivot: Node3D
-var col_barrel: CollisionShape3D
 var turret: Node3D
+var hit_areas: Array[Area3D] = []
 var cupola: MeshInstance3D
 var gun: Node3D
 var barrel_group: Node3D
@@ -50,11 +51,8 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 			armor_m.albedo_color = Color(0.48, 0.41, 0.31)
 			armor_dark_m.albedo_color = Color(0.36, 0.30, 0.22)
 
-	var sc = 1.3
-	if tank_class == "light":
-		sc = 0.98
-	elif tank_class == "heavy":
-		sc = 1.52
+	var tank_stats: Dictionary = VehicleSpecs.TANKS.get(tank_class, VehicleSpecs.TANKS["medium"])
+	var sc: float = tank_stats["model_scale"]
 
 	var col = CollisionShape3D.new()
 	var shape = BoxShape3D.new()
@@ -63,24 +61,18 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 	col.position.y = 0.71 * sc
 	parent.add_child(col)
 
-	var col_turret = CollisionShape3D.new()
-	var t_shape = CylinderShape3D.new()
-	t_shape.radius = 1.54 * sc
-	t_shape.height = 1.08 * sc
-	col_turret.shape = t_shape
-	col_turret.position = Vector3(0, 1.96 * sc, -0.12 * sc)
-	parent.add_child(col_turret)
-
-	col_barrel = CollisionShape3D.new()
-	var b_shape = BoxShape3D.new()
-	b_shape.size = Vector3(0.45 * sc, 0.45 * sc, 4.2 * sc)
-	col_barrel.shape = b_shape
-	col_barrel.position = Vector3(0, 1.94 * sc, -3.6 * sc)
-	parent.add_child(col_barrel)
-
 	hull_pivot = Node3D.new()
 	hull_pivot.scale = Vector3(sc, sc, sc)
 	parent.add_child(hull_pivot)
+
+	turret = Node3D.new()
+	turret.position = Vector3(0, 1.46, -0.15)
+	hull_pivot.add_child(turret)
+
+	var turret_shape = CylinderShape3D.new()
+	turret_shape.radius = 1.54
+	turret_shape.height = 1.08
+	_create_hit_area(turret, parent, turret_shape, Vector3(0, 0.5, 0.03))
 
 	# Panther / Tiger II tarzı kompakt ve doğru açılı gövde (öne eğimli burun)
 	var lower_hull = GameMaterials.make_box(Vector3(3.0, 0.72, 4.7), armor_dark_m)
@@ -221,10 +213,6 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 	hull_pivot.add_child(dust_right)
 
 	# Panther / Tiger II tarzı açılı ve kompakt taret
-	turret = Node3D.new()
-	turret.position = Vector3(0, 1.46, -0.15)
-	hull_pivot.add_child(turret)
-
 	var turret_ring = GameMaterials.make_cyl(1.18, 0.22, armor_dark_m, 18)
 	turret_ring.position.y = 0.1
 	turret.add_child(turret_ring)
@@ -318,6 +306,9 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 
 	var b_rad = 0.08 if tank_class == "light" else (0.135 if tank_class == "heavy" else 0.11)
 	var b_len = 3.2 if tank_class == "light" else (5.0 if tank_class == "heavy" else 4.1)
+	var barrel_hit_shape = BoxShape3D.new()
+	barrel_hit_shape.size = Vector3(0.45, 0.45, b_len)
+	_create_hit_area(barrel_group, parent, barrel_hit_shape, Vector3(0, 0, -b_len * 0.5))
 
 	var barrel = GameMaterials.make_cyl(b_rad, b_len, mats.mat_gunmetal, 14)
 	barrel.rotation.x = deg_to_rad(90)
@@ -353,11 +344,18 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 
 	_setup_xray(crew_count)
 
-func sync_barrel_collider(_parent_tank: CharacterBody3D):
-	if is_instance_valid(col_barrel) and is_instance_valid(barrel_group):
-		var target_pos = barrel_group.global_position - barrel_group.global_transform.basis.z * (2.1 * hull_pivot.scale.z)
-		col_barrel.global_position = target_pos
-		col_barrel.global_rotation = barrel_group.global_rotation
+func _create_hit_area(parent_node: Node3D, tank_root: CharacterBody3D, shape: Shape3D, local_position: Vector3) -> Area3D:
+	var area = Area3D.new()
+	area.monitoring = false
+	area.collision_mask = 0
+	area.set_meta("tank_root", tank_root)
+	var collision = CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = local_position
+	area.add_child(collision)
+	parent_node.add_child(area)
+	hit_areas.append(area)
+	return area
 
 func set_barrel_damaged(damaged: bool):
 	muzzle_brake_mesh.visible = not damaged
@@ -562,6 +560,9 @@ func launch_turret_toss(parent_tank: Node3D):
 	turret.transform = Transform3D.IDENTITY
 	rb.add_child(turret)
 	scene_root.add_child(rb)
+	for tank_body in parent_tank.get_tree().get_nodes_in_group("tank"):
+		if tank_body is PhysicsBody3D:
+			rb.add_collision_exception_with(tank_body)
 
 	rb.linear_velocity = Vector3(randf_range(-7.0, 7.0), randf_range(28.0, 38.0), randf_range(-7.0, 7.0))
 	rb.angular_velocity = Vector3(randf_range(-5.5, 5.5), randf_range(-4.0, 4.0), randf_range(-5.5, 5.5))

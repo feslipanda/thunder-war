@@ -31,76 +31,73 @@ func _build_all():
 		[0.0, 0.35, 0.72, 1.0]
 	)
 
-	var steel_normal = make_noise_tex(101, 0.28, 2, 128, true, 1.2)
+	var armor_surface_grad = make_grad(
+		[Color(0.90, 0.92, 0.86), Color(1.0, 1.0, 1.0)],
+		[0.0, 1.0]
+	)
+	var armor_surface = make_noise_tex(101, 0.045, 2, 512, false, 0.0, armor_surface_grad)
 
 	mat_armor = StandardMaterial3D.new()
 	mat_armor.albedo_color = Color(0.28, 0.32, 0.23)
-	mat_armor.normal_enabled = true
-	mat_armor.normal_texture = steel_normal
-	mat_armor.normal_scale = 0.12
-	mat_armor.roughness = 0.44
-	mat_armor.metallic = 0.42
-	mat_armor.rim_enabled = true
-	mat_armor.rim = 0.18
-	mat_armor.rim_tint = 0.35
+	mat_armor.albedo_texture = armor_surface
+	mat_armor.roughness = 0.58
+	mat_armor.metallic = 0.24
 
 	mat_armor_dark = StandardMaterial3D.new()
 	mat_armor_dark.albedo_color = Color(0.21, 0.24, 0.17)
-	mat_armor_dark.normal_enabled = true
-	mat_armor_dark.normal_texture = steel_normal
-	mat_armor_dark.normal_scale = 0.12
-	mat_armor_dark.roughness = 0.48
-	mat_armor_dark.metallic = 0.46
+	mat_armor_dark.albedo_texture = armor_surface
+	mat_armor_dark.roughness = 0.62
+	mat_armor_dark.metallic = 0.22
 
 	mat_gunmetal = StandardMaterial3D.new()
 	mat_gunmetal.albedo_color = Color(0.16, 0.17, 0.18)
-	mat_gunmetal.roughness = 0.42
-	mat_gunmetal.metallic = 0.82
+	mat_gunmetal.roughness = 0.54
+	mat_gunmetal.metallic = 0.62
 
 	var track_grad = make_grad([Color(0.08, 0.08, 0.08), Color(0.18, 0.16, 0.13)], [0.0, 1.0])
 	mat_track = StandardMaterial3D.new()
-	mat_track.albedo_texture = make_noise_tex(303, 0.15, 2, 64, false, 0.0, track_grad, FastNoiseLite.TYPE_CELLULAR)
+	mat_track.albedo_texture = make_noise_tex(303, 0.08, 2, 256, false, 0.0, track_grad)
 	mat_track.roughness = 0.85
 	mat_track.metallic = 0.35
 
 	var conc_grad = make_grad([Color(0.52, 0.46, 0.38), Color(0.66, 0.58, 0.48), Color(0.46, 0.41, 0.34)], [0.0, 0.6, 1.0])
 	mat_concrete = StandardMaterial3D.new()
-	mat_concrete.albedo_texture = make_noise_tex(401, 0.06, 2, 128, false, 0.0, conc_grad)
+	mat_concrete.albedo_texture = make_noise_tex(401, 0.06, 2, 512, false, 0.0, conc_grad)
 	mat_concrete.roughness = 0.9
 	mat_concrete.metallic = 0.02
 
 	var asp_grad = make_grad([Color(0.13, 0.13, 0.14), Color(0.20, 0.19, 0.19)], [0.0, 1.0])
 	mat_asphalt = StandardMaterial3D.new()
-	mat_asphalt.albedo_texture = make_noise_tex(411, 0.14, 2, 64, false, 0.0, asp_grad)
+	mat_asphalt.albedo_texture = make_noise_tex(411, 0.08, 2, 512, false, 0.0, asp_grad)
 	mat_asphalt.roughness = 0.9
 	mat_asphalt.metallic = 0.03
 
 	var brick_grad = make_grad([Color(0.48, 0.35, 0.27), Color(0.58, 0.44, 0.34), Color(0.38, 0.28, 0.22)], [0.0, 0.55, 1.0])
 	mat_brick = StandardMaterial3D.new()
-	mat_brick.albedo_texture = make_noise_tex(421, 0.09, 2, 128, false, 0.0, brick_grad)
+	mat_brick.albedo_texture = make_noise_tex(421, 0.07, 2, 512, false, 0.0, brick_grad)
 	mat_brick.roughness = 0.92
 
 	mat_window = make_mat(Color(0.08, 0.11, 0.14), 0.15, 0.85)
 
 	var rock_grad = make_grad([Color(0.38, 0.33, 0.27), Color(0.52, 0.45, 0.36), Color(0.32, 0.28, 0.23)], [0.0, 0.5, 1.0])
 	mat_rock = StandardMaterial3D.new()
-	mat_rock.albedo_texture = make_noise_tex(501, 0.05, 3, 128, false, 0.0, rock_grad)
+	mat_rock.albedo_texture = make_noise_tex(501, 0.05, 3, 512, false, 0.0, rock_grad)
 	mat_rock.roughness = 0.94
 	mat_rock.metallic = 0.02
 
 	var bark_grad = make_grad([Color(0.2, 0.14, 0.1), Color(0.32, 0.23, 0.16)], [0.0, 1.0])
 	mat_wood = StandardMaterial3D.new()
-	mat_wood.albedo_texture = make_noise_tex(701, 0.12, 2, 64, false, 0.0, bark_grad)
+	mat_wood.albedo_texture = make_noise_tex(701, 0.08, 2, 256, false, 0.0, bark_grad)
 	mat_wood.roughness = 0.95
 
 	var leaf_grad = make_grad([Color(0.11, 0.18, 0.09), Color(0.19, 0.26, 0.13)], [0.0, 1.0])
 	mat_foliage = StandardMaterial3D.new()
-	mat_foliage.albedo_texture = make_noise_tex(703, 0.1, 2, 64, false, 0.0, leaf_grad)
+	mat_foliage.albedo_texture = make_noise_tex(703, 0.07, 2, 256, false, 0.0, leaf_grad)
 	mat_foliage.roughness = 0.88
 
 	var rust_grad = make_grad([Color(0.28, 0.16, 0.12), Color(0.42, 0.22, 0.15), Color(0.22, 0.20, 0.19)], [0.0, 0.5, 1.0])
 	mat_target_plate = StandardMaterial3D.new()
-	mat_target_plate.albedo_texture = make_noise_tex(601, 0.06, 2, 64, false, 0.0, rust_grad)
+	mat_target_plate.albedo_texture = make_noise_tex(601, 0.06, 2, 256, false, 0.0, rust_grad)
 	mat_target_plate.roughness = 0.72
 	mat_target_plate.metallic = 0.55
 
@@ -117,6 +114,7 @@ static func make_noise_tex(seed_val: int, freq: float, octaves: int, size := 256
 	tex.width = size
 	tex.height = size
 	tex.seamless = true
+	tex.generate_mipmaps = true
 	tex.noise = noise
 	if as_normal:
 		tex.as_normal_map = true

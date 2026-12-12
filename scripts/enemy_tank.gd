@@ -117,7 +117,10 @@ func _physics_process(delta):
 		return
 
 	if player_ref == null or not is_instance_valid(player_ref):
-		player_ref = get_tree().current_scene.get_node_or_null("Tank")
+		for candidate in get_tree().get_nodes_in_group("player"):
+			if candidate is CharacterBody3D and not ("is_dead" in candidate and candidate.is_dead):
+				player_ref = candidate
+				break
 
 	var cmd_ok = crew_hp.size() > 3 and crew_hp[3] >= 0.20
 	var cmd_mult = 1.0 if cmd_ok else 0.8
@@ -134,7 +137,6 @@ func _physics_process(delta):
 	var sees_player = _cached_sees_player
 	_update_movement(delta, sees_player)
 	_update_turret_and_fire(delta, sees_player)
-	model.sync_barrel_collider(self)
 
 func _can_see_player() -> bool:
 	if player_ref == null or not is_instance_valid(player_ref):
@@ -272,6 +274,8 @@ func _check_crew_status(ammo_rack := false):
 
 func _die(ammo_rack: bool):
 	is_dead = true
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
 	remove_from_group("target")
 	remove_from_group("enemy")
 	remove_from_group("tank")
