@@ -33,7 +33,7 @@ void fragment() {
 	color = mix(color, rock_color.rgb, smoothstep(0.38, 0.82, slope));
 	color *= mix(0.92, 1.08, fine);
 	float bump = (broad - 0.5) * normal_strength;
-	ALBEDO = mix(color, color * 0.82, detail_strength * (1.0 - fine) * 0.18);
+	ALBEDO = mix(color, color * clamp(1.0 + bump * 0.22, 0.72, 1.25), detail_strength);
 	ROUGHNESS = mix(0.82, 0.96, fine);
 	METALLIC = 0.0;
 	AO = mix(0.74, 1.0, broad);

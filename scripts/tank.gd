@@ -50,6 +50,9 @@ var engine_rpm := 820.0
 var current_gear := "N"
 var xray_enabled := false
 var is_dead := false
+var is_repairing := false
+var repair_timer := 0.0
+var repair_duration := 5.5
 
 func _ready():
 	if get_tree().root.get_meta("selected_vehicle_mode", "tank") == "plane":
@@ -79,6 +82,7 @@ func _ready():
 	tank_cam.setup(self)
 
 	weapon = TankWeapon.new()
+	weapon.set_tank_class(tank_class)
 	weapon.reload_time = float(tank_stats["reload_time"])
 	sfx = Node.new()
 	sfx.set_script(TankSFX)
@@ -100,7 +104,7 @@ func _input(event):
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 				tank_cam.is_zoomed = event.pressed
 
-	if event is InputEventKey and event.pressed:
+	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			tank_cam.is_zoomed = false
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -113,8 +117,26 @@ func _input(event):
 		elif event.physical_keycode == KEY_O:
 			xray_enabled = not xray_enabled
 			model.set_xray(xray_enabled, crew_hp)
+		elif event.physical_keycode == KEY_R and not is_dead:
+			if is_repairing:
+				is_repairing = false
+				repair_timer = 0.0
+			elif _has_damaged_modules():
+				is_repairing = true
+				repair_duration = 5.5 if crew_hp[3] >= 0.20 else 7.0
+				repair_timer = repair_duration
 
 func _physics_process(delta):
+	if is_dead:
+		if tank_cam != null:
+			tank_cam.update(delta, global_position, model.cupola.global_position, 0.0, get_world_3d(), get_rid())
+		return
+
+	if is_repairing:
+		repair_timer -= delta
+		if repair_timer <= 0.0:
+			_complete_repair()
+
 	_update_track_physics(delta)
 	_update_suspension(delta)
 
@@ -150,7 +172,7 @@ func _physics_process(delta):
 		var dist = tank_cam.cam.global_position.distance_to(aim_point)
 		var spec = weapon.get_current_spec()
 		var est_speed = spec.muzzle_speed * max(0.35, 1.0 - spec.drag * (dist / spec.muzzle_speed))
-		var eval = ArmorMath.evaluate_hit(spec, aim_hit.collider, aim_point, aim_hit.normal, ray_dir, est_speed)
+		var eval = ArmorMath.evaluate_hit(spec, aim_hit.collider, aim_point, aim_hit.normal, ray_dir, est_speed, dist)
 		pen_status = eval.status
 
 	if hud != null:
@@ -175,7 +197,7 @@ func _update_track_physics(delta: float):
 	var cmd_mult = 1.0 if crew_hp[3] >= 0.20 else 0.8
 	var left_ok = modules["left_track"] >= 0.20
 	var right_ok = modules["right_track"] >= 0.20
-	var can_drive = crew_hp[0] >= 0.20 and modules["engine"] >= 0.20 and modules["transmission"] >= 0.20 and (left_ok or right_ok)
+	var can_drive = (not is_repairing) and crew_hp[0] >= 0.20 and modules["engine"] >= 0.20 and modules["transmission"] >= 0.20 and (left_ok or right_ok)
 
 	var throttle = (int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))) if can_drive else 0
 	var steer = (int(Input.is_physical_key_pressed(KEY_A)) - int(Input.is_physical_key_pressed(KEY_D))) if can_drive else 0
@@ -284,7 +306,11 @@ func _update_turret(aim_point: Vector3, delta: float):
 	model.gun.rotation.x = move_toward(model.gun.rotation.x, target_elev, 0.9 * cmd_mult * delta)
 
 func receive_armor_hit(hit_pos: Vector3, ray_dir: Vector3, spec: Dictionary) -> Dictionary:
+	if is_dead:
+		return {"names": [], "hit_ammo": false, "damaged_mods": []}
 	tank_cam.add_shake(0.45)
+	if hud != null and hud.has_method("show_damage_indicator"):
+		hud.show_damage_indicator(hit_pos, global_position, rotation.y)
 	var res = ArmorMath.apply_internal_spall(self, crew_hp, modules, hit_pos, ray_dir, spec)
 	model.set_barrel_damaged(modules["barrel"] < 0.20)
 	model.set_track_damaged(-1, modules["left_track"] < 0.20)
@@ -298,10 +324,14 @@ func receive_armor_hit(hit_pos: Vector3, ray_dir: Vector3, spec: Dictionary) -> 
 	return {"names": names, "hit_ammo": res.hit_ammo, "damaged_mods": res.damaged_mods}
 
 func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
+	if is_dead:
+		return
 	var blast_radius: float = spec.get("blast_radius", 0.0)
 	var distance = global_position.distance_to(hit_pos)
 	if blast_radius > 0.0 and distance < blast_radius and spec.explosive_kg >= 5.0:
 		tank_cam.add_shake(0.35)
+		if hud != null and hud.has_method("show_damage_indicator"):
+			hud.show_damage_indicator(hit_pos, global_position, rotation.y)
 		var hit_chance = 0.35 * (1.0 - distance / blast_radius)
 		for i in range(crew_hp.size()):
 			if crew_hp[i] >= 0.20 and randf() < hit_chance:
@@ -310,6 +340,8 @@ func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
 		_check_crew_status(false)
 
 func receive_mg_hit(hit_pos: Vector3, hit_normal: Vector3, ray_dir: Vector3, spec: Dictionary, speed: float) -> bool:
+	if is_dead:
+		return false
 	var hit = ArmorMath.evaluate_hit(spec, self, hit_pos, hit_normal, ray_dir, speed)
 	if hit.pen_mm < hit.effective_mm * 0.9:
 		return false
@@ -322,12 +354,32 @@ func receive_mg_hit(hit_pos: Vector3, hit_normal: Vector3, ray_dir: Vector3, spe
 	_check_crew_status(result.hit_ammo)
 	return true
 
+func _has_damaged_modules() -> bool:
+	for k in modules:
+		if k != "ammo_left" and k != "ammo_right" and modules[k] < 0.99:
+			return true
+	return false
+
+func _complete_repair():
+	is_repairing = false
+	repair_timer = 0.0
+	for k in modules:
+		if k != "ammo_left" and k != "ammo_right":
+			modules[k] = 1.0
+	model.set_barrel_damaged(false)
+	model.set_track_damaged(-1, false)
+	model.set_track_damaged(1, false)
+
 func _check_crew_status(ammo_rack := false):
+	if is_dead:
+		return
 	var alive := 0
 	for hp in crew_hp:
 		if hp >= 0.20:
 			alive += 1
 	if ammo_rack or alive < 2:
+		is_repairing = false
+		repair_timer = 0.0
 		TankVFX.spawn_explosion(self, mats, global_position + Vector3(0, 1.5, 0), 1.8)
 		if ammo_rack:
 			TankSFX.play_ammo_explosion(self, global_position)
@@ -338,7 +390,10 @@ func _check_crew_status(ammo_rack := false):
 		model.set_track_damaged(1, false)
 		if xray_enabled:
 			model.update_xray_crew(crew_hp)
-		global_position = Vector3(0, 1.0, 0)
+		var spawn_pt := Vector3(0.0, 1.0, 0.0)
+		if world != null and world.has_method("find_safe_tank_spawn"):
+			spawn_pt = world.find_safe_tank_spawn()
+		global_position = spawn_pt
 		rotation = Vector3.ZERO
 		current_speed = 0.0
 		angular_vel = 0.0

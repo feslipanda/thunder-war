@@ -58,13 +58,15 @@ func setup(p_mats: GameMaterials, p_world: Node, p_class := "medium"):
 		crew_hp = [1.0, 1.0, 1.0] # 3 mürettebat (Sürücü, Silahçı, Komutan)
 		bot_shell_spec = {
 			"id": "AP",
-			"muzzle_speed": 900.0,
+			"full_name": "M61 (APCBC)",
+			"muzzle_speed": 618.0,
 			"gravity": 9.81,
-			"drag": 0.03,
-			"penetration": 125.0,
-			"explosive_kg": 0.0,
-			"blast_radius": 0.0,
-			"blast_scale": 0.4,
+			"drag": 0.032,
+			"penetration": 103.0,
+			"pen_table": [[10.0, 104.0], [100.0, 103.0], [500.0, 92.0], [1000.0, 81.0], [1500.0, 72.0], [2000.0, 63.0]],
+			"explosive_kg": 0.06,
+			"blast_radius": 2.0,
+			"blast_scale": 0.55,
 			"can_ricochet": true,
 			"tracer_color": Color(0.8, 0.9, 1.0),
 		}
@@ -76,18 +78,34 @@ func setup(p_mats: GameMaterials, p_world: Node, p_class := "medium"):
 		crew_hp = [1.0, 1.0, 1.0, 1.0, 1.0] # 5 mürettebat
 		bot_shell_spec = {
 			"id": "APHE",
-			"muzzle_speed": 880.0,
+			"full_name": "PzGr 39/43 (APHE)",
+			"muzzle_speed": 1000.0,
 			"gravity": 9.81,
-			"drag": 0.03,
-			"penetration": 215.0,
-			"explosive_kg": 2.4,
-			"blast_radius": 5.5,
-			"blast_scale": 1.1,
+			"drag": 0.022,
+			"penetration": 234.0,
+			"pen_table": [[10.0, 237.0], [100.0, 234.0], [500.0, 222.0], [1000.0, 207.0], [1500.0, 193.0], [2000.0, 180.0]],
+			"explosive_kg": 0.1,
+			"blast_radius": 4.2,
+			"blast_scale": 0.95,
 			"can_ricochet": true,
 			"tracer_color": Color(1.0, 0.35, 0.2),
 		}
 	else:
 		crew_hp = [1.0, 1.0, 1.0, 1.0]
+		bot_shell_spec = {
+			"id": "APHE",
+			"full_name": "PzGr 39/42 (APHE)",
+			"muzzle_speed": 935.0,
+			"gravity": 9.81,
+			"drag": 0.025,
+			"penetration": 188.0,
+			"pen_table": [[10.0, 192.0], [100.0, 188.0], [500.0, 173.0], [1000.0, 156.0], [1500.0, 140.0], [2000.0, 126.0]],
+			"explosive_kg": 0.03,
+			"blast_radius": 3.0,
+			"blast_scale": 0.75,
+			"can_ricochet": true,
+			"tracer_color": Color(1.0, 0.45, 0.25),
+		}
 
 func _ready():
 	add_to_group("tank")
@@ -120,7 +138,7 @@ func _physics_process(delta):
 		var player = get_tree().get_first_node_in_group("player")
 		player_ref = player if player is CharacterBody3D else null
 
-	var cmd_ok = crew_hp.size() > 3 and crew_hp[3] >= 0.20
+	var cmd_ok = (crew_hp.size() > 2 and crew_hp[2] >= 0.20) if tank_class == "light" else (crew_hp.size() > 3 and crew_hp[3] >= 0.20)
 	var cmd_mult = 1.0 if cmd_ok else 0.8
 	var loader_ok = crew_hp[2] >= 0.20
 	var loader_mult = (1.0 if loader_ok else 0.0) * cmd_mult
@@ -163,12 +181,17 @@ func _update_movement(delta: float, sees_player: bool):
 	var desired_yaw = atan2(-to_target.x, -to_target.z)
 	var yaw_diff = wrapf(desired_yaw - rotation.y, -PI, PI)
 
-	var cmd_mult = 1.0 if (crew_hp.size() > 3 and crew_hp[3] >= 0.20) else 0.8
+	var cmd_ok = (crew_hp.size() > 2 and crew_hp[2] >= 0.20) if tank_class == "light" else (crew_hp.size() > 3 and crew_hp[3] >= 0.20)
+	var cmd_mult = 1.0 if cmd_ok else 0.8
 	var left_ok = modules["left_track"] >= 0.20
 	var right_ok = modules["right_track"] >= 0.20
 	var can_drive = crew_hp[0] >= 0.20 and modules["engine"] >= 0.20 and modules["transmission"] >= 0.20 and (left_ok or right_ok)
 	var driver_mult = cmd_mult if can_drive else 0.0
 	var turn = clamp(yaw_diff * 1.8, -1.0, 1.0)
+	if can_drive:
+		var avoid = _get_obstacle_avoidance()
+		if abs(avoid) > 0.05:
+			turn = clamp(avoid, -1.0, 1.0)
 	if can_drive and (not left_ok or not right_ok):
 		driver_mult *= 0.45
 		turn = 1.0 if not left_ok else -1.0
@@ -197,10 +220,33 @@ func _update_movement(delta: float, sees_player: bool):
 	model.hull_pivot.rotation.x = clamp(atan2(local_normal.z, local_normal.y), -0.45, 0.45)
 	model.hull_pivot.rotation.z = clamp(-atan2(local_normal.x, local_normal.y), -0.45, 0.45)
 
+func _get_obstacle_avoidance() -> float:
+	var space = get_world_3d().direct_space_state
+	var fwd = -transform.basis.z
+	var origin = global_position + Vector3(0.0, 1.2, 0.0)
+	var left_dir = fwd.rotated(Vector3.UP, deg_to_rad(26.0))
+	var right_dir = fwd.rotated(Vector3.UP, deg_to_rad(-26.0))
+	var ql = PhysicsRayQueryParameters3D.create(origin, origin + left_dir * 11.0)
+	ql.exclude = [get_rid()]
+	var hl = space.intersect_ray(ql)
+	var qr = PhysicsRayQueryParameters3D.create(origin, origin + right_dir * 11.0)
+	qr.exclude = [get_rid()]
+	var hr = space.intersect_ray(qr)
+	var l_blocked = not hl.is_empty() and hl.collider is StaticBody3D
+	var r_blocked = not hr.is_empty() and hr.collider is StaticBody3D
+	if l_blocked and not r_blocked:
+		return -1.0
+	elif r_blocked and not l_blocked:
+		return 1.0
+	elif l_blocked and r_blocked:
+		return 1.0 if hl.position.distance_to(origin) < hr.position.distance_to(origin) else -1.0
+	return 0.0
+
 func _update_turret_and_fire(delta: float, sees_player: bool):
 	if crew_hp[1] < 0.20 or modules["turret_ring"] < 0.20:
 		return
-	var cmd_mult = 1.0 if (crew_hp.size() > 3 and crew_hp[3] >= 0.20) else 0.8
+	var cmd_ok = (crew_hp.size() > 2 and crew_hp[2] >= 0.20) if tank_class == "light" else (crew_hp.size() > 3 and crew_hp[3] >= 0.20)
+	var cmd_mult = 1.0 if cmd_ok else 0.8
 	var aim_point: Vector3
 	if sees_player:
 		aim_point = player_ref.global_position + Vector3(0, 1.35, 0)

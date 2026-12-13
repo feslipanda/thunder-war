@@ -29,6 +29,7 @@ var health := 100.0
 var fire_timer := 0.0
 var is_dead := false
 var flight_speed := 118.0
+var strafe_pullup := false
 
 func _ready():
 	add_to_group("tank")
@@ -59,21 +60,42 @@ func _physics_process(delta: float):
 		return
 	var player = get_tree().get_first_node_in_group("player")
 	var target: Node3D = null
+	var target_is_air := false
 	if player is Node3D and not player.get("is_dead"):
-		var player_velocity: Vector3 = player.get("velocity") if "velocity" in player else Vector3.ZERO
-		if player.global_position.y > 28.0 and player_velocity.length() > 32.0 and global_position.distance_to(player.global_position) < 950.0:
+		var dist_to_player = global_position.distance_to(player.global_position)
+		if player.is_in_group("aircraft"):
+			var player_velocity: Vector3 = player.get("velocity") if "velocity" in player else Vector3.ZERO
+			if player.global_position.y > 18.0 and player_velocity.length() > 28.0 and dist_to_player < 1100.0:
+				target = player
+				target_is_air = true
+		elif dist_to_player < 520.0:
 			target = player
 
 	var aim_point: Vector3
 	var desired_speed = 118.0
-	if target != null:
+	if target != null and target_is_air:
 		var distance = global_position.distance_to(target.global_position)
 		var target_velocity: Vector3 = target.get("velocity") if "velocity" in target else Vector3.ZERO
 		aim_point = target.global_position + Vector3.UP * 0.6 + target_velocity * clamp(distance / 500.0, 0.0, 1.5)
 		desired_speed = 165.0
+	elif target != null and not strafe_pullup:
+		# Yer hedefine dalış (strafing run)
+		var dist_xz = Vector2(global_position.x - target.global_position.x, global_position.z - target.global_position.z).length()
+		if global_position.y < target.global_position.y + 42.0 or dist_xz < 55.0:
+			strafe_pullup = true
+		aim_point = target.global_position + Vector3.UP * 1.5
+		desired_speed = 148.0
 	else:
+		if strafe_pullup and global_position.y > orbit_height - 15.0:
+			strafe_pullup = false
 		orbit_phase += delta * flight_speed / orbit_radius
 		aim_point = Vector3(cos(orbit_phase) * orbit_radius, orbit_height + sin(orbit_phase * 0.5) * 12.0, sin(orbit_phase) * orbit_radius)
+
+	# Arazi çarpışma önleme (Terrain avoidance)
+	if world != null and world.has_method("get_terrain_height"):
+		var min_y: float = world.get_terrain_height(global_position.x, global_position.z) + 28.0
+		if aim_point.y < min_y:
+			aim_point.y = min_y + 18.0
 
 	var direction = (aim_point - global_position).normalized()
 	if direction.length_squared() < 0.001:

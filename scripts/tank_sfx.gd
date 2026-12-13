@@ -48,7 +48,7 @@ func update_engine(_delta: float, _rpm: float, speed_mps: float, max_speed: floa
 
 static func play_ammo_explosion(owner_node: Node, pos: Vector3):
 	var exp_stream = load("res://assets/sfx/explosion.mp3")
-	if exp_stream == null or not is_instance_valid(owner_node):
+	if exp_stream == null or not is_instance_valid(owner_node) or not owner_node.is_inside_tree():
 		return
 	var scene_root = owner_node.get_tree().current_scene
 	if scene_root == null:

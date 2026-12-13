@@ -82,7 +82,7 @@ func update(delta: float, tank_pos: Vector3, cupola_pos: Vector3, speed_ratio: f
 		var q = PhysicsRayQueryParameters3D.create(current_pivot, ray_to)
 		q.exclude = [exclude_rid]
 		var hit = world_3d.direct_space_state.intersect_ray(q)
-		if hit and hit.collider is StaticBody3D:
+		if hit and hit.collider is StaticBody3D and not hit.collider.is_in_group("no_cam_clip"):
 			desired_dist = max(2.8, current_pivot.distance_to(hit.position) - 0.5)
 
 	current_cam_dist = lerp(current_cam_dist, desired_dist, clamp(16.0 * delta, 0.0, 1.0))

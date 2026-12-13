@@ -235,7 +235,7 @@ func _spawn_plane_preview():
 	var model = AircraftModel.new()
 	model.build(plane, mats)
 
-func _input(event):
+func _unhandled_input(event):
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			dragging = event.pressed
@@ -263,7 +263,8 @@ func _process(delta):
 		var end_offset = _get_orbit_offset(cam_to_dist)
 		var end_pos = cam_to_target + end_offset
 		# Hangardan uzaklaşıp yukarı çıkarak havalimanına yukarıdan aşağıya yaklaşma yayı
-		var arc_height = sin(t * PI) * 58.0
+		var travel = clamp(cam_from_target.distance_to(cam_to_target) / 500.0, 0.0, 1.0)
+		var arc_height = sin(t * PI) * 58.0 * travel
 		var cur_pos = cam_from_pos.lerp(end_pos, t) + Vector3(0.0, arc_height, 0.0)
 		var cur_target = cam_from_target.lerp(cam_to_target, t)
 		cam.global_position = cur_pos
@@ -413,9 +414,9 @@ func _refresh_ui():
 		v["optics"],
 	]
 	var controls = (
-		"\n\nKontroller\nW/S gaz · A/D yatış ve dönüş · Q/E dümen\nMouse nişan · ↑/↓ yunuslama · Sol tık ateş\nF flap · G iniş takımı · Space bomba · Esc imleç"
+		"\n\nKontroller\nW/S gaz · A/D yatış (360°) · Q/E dümen\nMouse nişan · ↑/↓ yunuslama · C serbest bakış\nSol tık ateş · F flap · G iniş takımı · Space bomba · Esc menü"
 		if current_mode == "plane"
-		else "\n\nKontroller\nW/S sürüş · A/D dönüş · Mouse nişan · Sol tık ateş\nSpace makineli · 1/2/3 mühimmat · O x-ray · Esc imleç"
+		else "\n\nKontroller\nW/S sürüş · A/D dönüş · Mouse nişan · Sol tık ateş\nSpace makineli · 1/2/3 mühimmat · R tamir · O x-ray · Esc menü"
 	)
 	info_stats_lbl.text = vehicle_stats + controls
 
@@ -437,7 +438,14 @@ func _refresh_ui():
 		var idx := i
 		card.pressed.connect(func():
 			if current_mode == "tank":
-				selected_tank_idx = idx
+				if selected_tank_idx != idx:
+					cam_from_pos = cam.global_position
+					cam_from_target = (TANK_HANGAR_POS + TANK_SLOTS[selected_tank_idx]) + Vector3(0.0, 1.3, 0.0)
+					selected_tank_idx = idx
+					cam_to_target = (TANK_HANGAR_POS + TANK_SLOTS[selected_tank_idx]) + Vector3(0.0, 1.3, 0.0)
+					cam_to_dist = orbit_dist
+					cam_trans_t = 0.0
+					cam_transitioning = true
 			else:
 				selected_plane_idx = idx
 			_refresh_ui()

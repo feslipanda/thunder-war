@@ -65,8 +65,18 @@ static func make_shell_trail(mats: GameMaterials) -> CPUParticles3D:
 	trail.mesh = mats.make_particle_quad(0.55, true)
 	return trail
 
+static func _get_fx_parent(owner_node: Node) -> Node:
+	if not is_instance_valid(owner_node) or not owner_node.is_inside_tree():
+		return null
+	var tree := owner_node.get_tree()
+	if tree == null:
+		return null
+	return tree.current_scene
+
 static func spawn_muzzle_flash(owner_node: Node, mats: GameMaterials, pos: Vector3, dir: Vector3):
-	var parent = owner_node.get_tree().current_scene
+	var parent = _get_fx_parent(owner_node)
+	if parent == null:
+		return
 	var flash = OmniLight3D.new()
 	flash.shadow_enabled = false
 	flash.light_color = Color(1.0, 0.72, 0.35)
@@ -122,17 +132,19 @@ static func spawn_muzzle_flash(owner_node: Node, mats: GameMaterials, pos: Vecto
 	parent.add_child(m_smoke)
 	m_smoke.emitting = true
 
-	var tw = owner_node.create_tween()
+	var tw = parent.create_tween()
 	tw.tween_property(flash, "light_energy", 0.0, 0.12)
 	tw.tween_callback(flash.queue_free)
 
-	owner_node.get_tree().create_timer(1.2).timeout.connect(func():
+	parent.get_tree().create_timer(1.2).timeout.connect(func():
 		if is_instance_valid(blast): blast.queue_free()
 		if is_instance_valid(m_smoke): m_smoke.queue_free()
 	)
 
 static func spawn_ricochet(owner_node: Node, mats: GameMaterials, pos: Vector3, normal: Vector3):
-	var parent = owner_node.get_tree().current_scene
+	var parent = _get_fx_parent(owner_node)
+	if parent == null:
+		return
 	var sparks = CPUParticles3D.new()
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sparks.one_shot = true
@@ -154,12 +166,14 @@ static func spawn_ricochet(owner_node: Node, mats: GameMaterials, pos: Vector3, 
 	sparks.position = pos
 	parent.add_child(sparks)
 	sparks.emitting = true
-	owner_node.get_tree().create_timer(0.6).timeout.connect(func():
+	parent.get_tree().create_timer(0.6).timeout.connect(func():
 		if is_instance_valid(sparks): sparks.queue_free()
 	)
 
 static func spawn_explosion(owner_node: Node, mats: GameMaterials, pos: Vector3, blast_scale := 1.0):
-	var parent = owner_node.get_tree().current_scene
+	var parent = _get_fx_parent(owner_node)
+	if parent == null:
+		return
 	var light = OmniLight3D.new()
 	light.shadow_enabled = false
 	light.light_color = Color(1.0, 0.55, 0.18)
@@ -257,13 +271,13 @@ static func spawn_explosion(owner_node: Node, mats: GameMaterials, pos: Vector3,
 	parent.add_child(debris)
 	debris.emitting = true
 
-	owner_node.get_tree().create_timer(2.4).timeout.connect(func():
+	parent.get_tree().create_timer(2.4).timeout.connect(func():
 		if is_instance_valid(fireball): fireball.queue_free()
 		if is_instance_valid(smoke): smoke.queue_free()
 		if is_instance_valid(sparks): sparks.queue_free()
 		if is_instance_valid(debris): debris.queue_free()
 	)
 
-	var tw = owner_node.create_tween()
+	var tw = parent.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.35)
 	tw.tween_callback(light.queue_free)

@@ -9,7 +9,7 @@ const TERRAIN_HALF_SIZE = 3200.0
 const TERRAIN_RESOLUTION = 256
 const AIRFIELD_CENTER_Z := -2100.0
 const AIRFIELD_RUNWAY_LENGTH := 1500.0
-const AIRFIELD_SPAWN_POSITION := Vector3(0.0, 0.42, -2770.0)
+const AIRFIELD_SPAWN_POSITION := Vector3(0.0, 0.52, -2770.0)
 
 var mats: GameMaterials
 var terrain_noise: FastNoiseLite
@@ -17,6 +17,8 @@ var building_rects: Array[Rect2] = []
 var bunker_rects: Array[Rect2] = []
 var occupied_spawn_zones: Array[Dictionary] = []
 var minimap_terrain_tex: ImageTexture
+var _pause_overlay: Control
+var _is_paused := false
 
 func _ready():
 	mats = GameMaterials.new()
@@ -38,6 +40,110 @@ func _ready():
 	spawn_targets(6, Vector3.ZERO)
 	build_airfield()
 	spawn_enemy_planes(3)
+	_build_game_ui()
+
+# Oyun duraklatılınca World girdi almaz; ESC'yi her zaman çalışan bu düğüm dinler
+class PauseKey extends Node:
+	signal pressed
+
+	func _input(event: InputEvent):
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			if get_tree().paused:
+				get_viewport().set_input_as_handled()
+			pressed.emit()
+
+func _build_game_ui():
+	var layer = CanvasLayer.new()
+	layer.layer = 50
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+
+	var pause_key = PauseKey.new()
+	pause_key.pressed.connect(_toggle_pause)
+	layer.add_child(pause_key)
+
+	# Pause menüsü (ESC)
+	_pause_overlay = ColorRect.new()
+	_pause_overlay.color = Color(0.02, 0.03, 0.05, 0.65)
+	_pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.visible = false
+	layer.add_child(_pause_overlay)
+
+	var panel = PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.12, 0.95)
+	sb.border_color = Color(0.45, 0.50, 0.55, 0.9)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(24)
+	panel.add_theme_stylebox_override("panel", sb)
+	_pause_overlay.add_child(panel)
+
+	var vbox = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(vbox)
+
+	var title = Label.new()
+	title.text = "DURAKLATILDI"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color(0.98, 0.85, 0.35))
+	vbox.add_child(title)
+
+	var btn_resume = Button.new()
+	btn_resume.text = "DEVAM ET"
+	btn_resume.custom_minimum_size = Vector2(220, 42)
+	btn_resume.pressed.connect(_toggle_pause)
+	vbox.add_child(btn_resume)
+
+	var btn_restart = Button.new()
+	btn_restart.text = "YENİDEN BAŞLAT"
+	btn_restart.custom_minimum_size = Vector2(220, 42)
+	btn_restart.pressed.connect(func():
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	)
+	vbox.add_child(btn_restart)
+
+	var btn_hangar = Button.new()
+	btn_hangar.text = "HANGARA DÖN"
+	btn_hangar.custom_minimum_size = Vector2(220, 42)
+	btn_hangar.pressed.connect(func():
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().change_scene_to_file("res://scenes/hangar.tscn")
+	)
+	vbox.add_child(btn_hangar)
+
+	var btn_quit = Button.new()
+	btn_quit.text = "ÇIKIŞ"
+	btn_quit.custom_minimum_size = Vector2(220, 42)
+	btn_quit.pressed.connect(func():
+		get_tree().quit()
+	)
+	vbox.add_child(btn_quit)
+
+func _toggle_pause():
+	_is_paused = not _is_paused
+	get_tree().paused = _is_paused
+	if is_instance_valid(_pause_overlay):
+		_pause_overlay.visible = _is_paused
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _is_paused else Input.MOUSE_MODE_CAPTURED
+
+func find_safe_tank_spawn() -> Vector3:
+	var candidates = [Vector3.ZERO, Vector3(0, 0, 56), Vector3(0, 0, -56), Vector3(56, 0, 0), Vector3(-56, 0, 0)]
+	for c in candidates:
+		var blocked := false
+		for n in get_tree().get_nodes_in_group("enemy"):
+			if is_instance_valid(n) and n.global_position.distance_to(c) < 18.0:
+				blocked = true
+				break
+		if not blocked:
+			return Vector3(c.x, get_terrain_height(c.x, c.z) + 1.0, c.z)
+	return Vector3(0.0, 1.0, 0.0)
 
 func spawn_enemy_planes(count: int):
 	for i in range(count):
@@ -83,7 +189,7 @@ func _find_open_spawn_position(min_dist: float, max_dist: float, radius: float) 
 
 func get_terrain_height(x: float, z: float) -> float:
 	var box_dist = max(abs(x), abs(z))
-	var city_blend = clamp((box_dist - 95.0) / 45.0, 0.0, 1.0)
+	var city_blend = clamp((box_dist - 106.0) / 45.0, 0.0, 1.0)
 	city_blend = city_blend * city_blend * (3.0 - 2.0 * city_blend)
 
 	var h = (terrain_noise.get_noise_2d(x, z) + 0.35) * 18.0
@@ -124,6 +230,13 @@ func build_terrain():
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
+	# Her köşe yüksekliği bir kez hesaplanır
+	var heights := PackedFloat32Array()
+	heights.resize((res + 1) * (res + 1))
+	for gz in range(res + 1):
+		for gx in range(res + 1):
+			heights[gz * (res + 1) + gx] = get_terrain_height(-half + gx * step, -half + gz * step)
+
 	for gz in range(res):
 		for gx in range(res):
 			var x0 = -half + gx * step
@@ -131,10 +244,10 @@ func build_terrain():
 			var z0 = -half + gz * step
 			var z1 = z0 + step
 
-			var p00 = Vector3(x0, get_terrain_height(x0, z0), z0)
-			var p10 = Vector3(x1, get_terrain_height(x1, z0), z0)
-			var p01 = Vector3(x0, get_terrain_height(x0, z1), z1)
-			var p11 = Vector3(x1, get_terrain_height(x1, z1), z1)
+			var p00 = Vector3(x0, heights[gz * (res + 1) + gx], z0)
+			var p10 = Vector3(x1, heights[gz * (res + 1) + gx + 1], z0)
+			var p01 = Vector3(x0, heights[(gz + 1) * (res + 1) + gx], z1)
+			var p11 = Vector3(x1, heights[(gz + 1) * (res + 1) + gx + 1], z1)
 
 			var uv00 = Vector2(float(gx) / res, float(gz) / res) * 44.0
 			var uv10 = Vector2(float(gx + 1) / res, float(gz) / res) * 44.0
@@ -499,6 +612,7 @@ func spawn_trees(count: int):
 	mm_cones.instance_count = count * 3
 
 	var trees_body = StaticBody3D.new()
+	trees_body.add_to_group("no_cam_clip")
 	add_child(trees_body)
 
 	var cone_idx = 0
@@ -578,7 +692,7 @@ func spawn_targets(count: int, around_pos: Vector3):
 		var tx = spawn_pos.x
 		var tz = spawn_pos.y
 
-		var ty = get_terrain_height(tx, tz) + 0.3
+		var ty = get_terrain_height(tx, tz) + 1.2
 		var bot = CharacterBody3D.new()
 		bot.set_script(EnemyTank)
 		bot.setup(mats, self, classes[i % classes.size()])
@@ -604,7 +718,10 @@ func build_airfield():
 	af_body.add_child(col)
 
 	var line_mat = GameMaterials.make_mat(Color(0.88, 0.85, 0.7), 0.7, 0.0)
+	var unit_box = BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	var st_stripes = SurfaceTool.new()
+	st_stripes.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(-60, 61):
-		var stripe = GameMaterials.make_box(Vector3(0.6, 0.44, 6.0), line_mat)
-		stripe.position = Vector3(0.0, 0.22, float(i) * 12.5)
-		af_body.add_child(stripe)
+		_append_box(st_stripes, unit_box, af_pos + Vector3(0.0, 0.22, float(i) * 12.5), Vector3(0.6, 0.44, 6.0))
+	_commit_batched_boxes(st_stripes, line_mat)

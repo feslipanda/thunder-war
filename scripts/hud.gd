@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
-const GAME_VERSION = "v0.1.0"
+const GAME_VERSION = "v0.1.1"
 
 func _get_health_color(hp: float) -> Color:
 	if hp >= 0.99:
@@ -18,6 +18,11 @@ var tank_diagram: TankTopDownWidget
 var drive_label: Label
 var minimap: MinimapWidget
 var fps_label: Label
+var repair_bar: ProgressBar
+var repair_label: Label
+var damage_indicator_timer := 0.0
+var damage_indicator_angle := 0.0
+var damage_indicator: Control
 var hitcam_panel: PanelContainer
 var hitcam_viewport: SubViewport
 var hitcam_title: Label
@@ -47,6 +52,7 @@ var _last_pen_status := -99
 var _last_hull_a := -999.0
 var _last_turret_a := -999.0
 var _minimap_tick := 0
+var _last_damage_state := 0
 
 class CrosshairWidget extends Control:
 	var reload_progress := 1.0 # 1.0 = hazır, 0.0..0.99 = doluyor
@@ -322,7 +328,55 @@ func _ready():
 	_build_bottom_center_ammo()
 	_build_bottom_right_minimap()
 	_build_corner_micro_labels()
+	_build_status_overlays()
 	_build_top_right_hitcam()
+
+func _build_status_overlays():
+	damage_indicator = Control.new()
+	damage_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	damage_indicator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	damage_indicator.visible = false
+	damage_indicator.draw.connect(func():
+		var c = damage_indicator.size * 0.5
+		var a = damage_indicator_angle - PI * 0.5
+		var alpha = clamp(damage_indicator_timer / 1.2, 0.0, 1.0)
+		damage_indicator.draw_arc(c, 120.0, a - 0.35, a + 0.35, 18, Color(1.0, 0.18, 0.12, alpha * 0.85), 8.0, true)
+	)
+	add_child(damage_indicator)
+
+	repair_label = Label.new()
+	repair_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	repair_label.set_anchors_preset(Control.PRESET_CENTER)
+	repair_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	repair_label.offset_top = 80
+	repair_label.offset_bottom = 104
+	repair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	repair_label.add_theme_font_size_override("font_size", 16)
+	repair_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.32))
+	repair_label.visible = false
+	add_child(repair_label)
+
+	repair_bar = ProgressBar.new()
+	repair_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	repair_bar.set_anchors_preset(Control.PRESET_CENTER)
+	repair_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	repair_bar.offset_left = -100
+	repair_bar.offset_right = 100
+	repair_bar.offset_top = 106
+	repair_bar.offset_bottom = 122
+	repair_bar.max_value = 1.0
+	repair_bar.show_percentage = false
+	repair_bar.visible = false
+	add_child(repair_bar)
+
+func show_damage_indicator(hit_pos: Vector3, player_pos: Vector3, player_yaw: float):
+	var rel = hit_pos - player_pos
+	var world_angle = atan2(-rel.x, -rel.z)
+	damage_indicator_angle = wrapf(player_yaw - world_angle, -PI, PI)
+	damage_indicator_timer = 1.2
+	if is_instance_valid(damage_indicator):
+		damage_indicator.visible = true
+		damage_indicator.queue_redraw()
 
 func _build_top_right_hitcam():
 	hitcam_panel = PanelContainer.new()
@@ -763,7 +817,24 @@ func update_hud(
 	zoom_t: float,
 	world_node: Node
 ):
-	zoom_vignette.color.a = lerp(0.18, 0.28, zoom_t)
+	zoom_vignette.color.a = lerp(0.0, 0.30, zoom_t)
+
+	if damage_indicator_timer > 0.0:
+		damage_indicator_timer = max(0.0, damage_indicator_timer - get_physics_process_delta_time())
+		damage_indicator.queue_redraw()
+		if damage_indicator_timer <= 0.0:
+			damage_indicator.visible = false
+
+	var player_node = get_tree().get_first_node_in_group("player")
+	if is_instance_valid(player_node) and "is_repairing" in player_node and player_node.is_repairing:
+		var prog = 1.0 - clamp(player_node.repair_timer / max(player_node.repair_duration, 0.01), 0.0, 1.0)
+		repair_label.text = "TAMİR EDİLİYOR... (%.1f sn)" % max(player_node.repair_timer, 0.0)
+		repair_label.visible = true
+		repair_bar.value = prog
+		repair_bar.visible = true
+	else:
+		repair_label.visible = false
+		repair_bar.visible = false
 
 	# Crosshair dolum halkası + zırh delme rengi
 	var new_prog = 1.0 if reload_timer <= 0.0 else clamp(1.0 - (reload_timer / max(reload_total, 0.001)), 0.0, 1.0)
@@ -778,7 +849,9 @@ func update_hud(
 	var kmh = abs(int(round(speed_mps * 3.6)))
 	tank_diagram.crew_hp = crew_hp
 	tank_diagram.modules = modules
-	if abs(tank_yaw - _last_hull_a) > 0.005 or abs(turret_world_yaw - _last_turret_a) > 0.005 or kmh != tank_diagram.speed_kmh or rpm != tank_diagram.rpm or gear_str != tank_diagram.gear_str:
+	var damage_state := hash([crew_hp, modules])
+	if damage_state != _last_damage_state or abs(tank_yaw - _last_hull_a) > 0.005 or abs(turret_world_yaw - _last_turret_a) > 0.005 or kmh != tank_diagram.speed_kmh or rpm != tank_diagram.rpm or gear_str != tank_diagram.gear_str:
+		_last_damage_state = damage_state
 		_last_hull_a = tank_yaw
 		_last_turret_a = turret_world_yaw
 		tank_diagram.hull_angle = tank_yaw
@@ -826,7 +899,7 @@ func update_hud(
 	fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
 	if hitcam_timer > 0.0:
-		var dt = get_process_delta_time()
+		var dt = get_physics_process_delta_time()
 		hitcam_timer -= dt
 		_update_hitcam_anim(dt)
 		if hitcam_timer <= 0.0:

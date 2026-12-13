@@ -12,6 +12,7 @@ var spec: Dictionary
 var bounces := 0
 var life := 4.5
 var is_mg := false
+var spawn_pos := Vector3.ZERO
 
 var shooter: CharacterBody3D
 var shooter_rid: RID
@@ -28,6 +29,7 @@ func setup(p_shooter: CharacterBody3D, p_mats: GameMaterials, p_cam: TankCamera,
 	world = p_world
 	spec = p_spec
 	is_mg = p_is_mg
+	spawn_pos = global_position
 
 	vel = dir * spec.muzzle_speed
 	gravity = spec.gravity
@@ -107,7 +109,8 @@ func _physics_process(delta):
 
 	var next_pos = global_position + vel * delta
 	if vel.length_squared() > 0.01:
-		look_at(next_pos, Vector3.UP)
+		var up := Vector3.RIGHT if absf(vel.normalized().y) > 0.99 else Vector3.UP
+		look_at(next_pos, up)
 
 	var query = PhysicsRayQueryParameters3D.create(global_position, next_pos)
 	query.exclude = [shooter_rid]
@@ -124,34 +127,39 @@ func _handle_hit(hit: Dictionary):
 	var hit_normal: Vector3 = hit.normal
 	var collider: Object = hit.collider
 
-	if collider is Node and collider.is_in_group("enemy_aircraft") and is_instance_valid(shooter) and shooter.is_in_group("enemy_aircraft"):
+	if collider is Node and is_instance_valid(shooter) and _is_enemy_side(collider) and _is_enemy_side(shooter):
 		_cleanup_and_free()
 		return
 
 	if is_mg:
 		if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_mg_hit"):
 			collider.receive_mg_hit(hit_pos, hit_normal, vel.normalized(), spec, vel.length())
-		TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
+		if spec.get("blast_radius", 0.0) > 0.0 and spec.get("explosive_kg", 0.0) > 0.0:
+			TankVFX.spawn_explosion(self, mats, hit_pos, spec.get("blast_scale", 0.35))
+			_apply_splash_damage(hit_pos, collider as Node)
+		else:
+			TankVFX.spawn_ricochet(self, mats, hit_pos, hit_normal)
 		_cleanup_and_free()
 		return
 
 	if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_projectile_hit"):
 		collider.receive_projectile_hit(hit_pos, spec, vel.length())
-		TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale * 0.5)
+		TankVFX.spawn_explosion(self, mats, hit_pos, spec.blast_scale * 0.5)
 		_apply_splash_damage(hit_pos, collider)
 		_cleanup_and_free()
 		return
 
-	# Tank zırhına çarptıysa gerçekçi açı/kalınlık/sekme hesabı (ölü enkaza tetiklenmez)
+	# Tank zırhına çarptıysa gerçekçi açı/kalınlık/mesafe/sekme hesabı (ölü enkaza tetiklenmez)
 	if collider is Node and collider.is_in_group("tank") and collider.has_method("receive_armor_hit") and not ("is_dead" in collider and collider.is_dead):
-		var res = ArmorMath.evaluate_hit(spec, collider, hit_pos, hit_normal, vel.normalized(), vel.length())
+		var dist_m := spawn_pos.distance_to(hit_pos)
+		var res = ArmorMath.evaluate_hit(spec, collider, hit_pos, hit_normal, vel.normalized(), vel.length(), dist_m)
 		var local_hit = collider.to_local(hit_pos)
 		var local_dir = (collider.global_transform.basis.inverse() * vel.normalized()).normalized()
-		var show_cam = shooter != null and "hud" in shooter and shooter.hud != null and collider.is_in_group("enemy")
+		var show_cam = is_instance_valid(shooter) and "hud" in shooter and shooter.hud != null and collider.is_in_group("enemy")
 
 		if res.ricochet and bounces < 1:
 			bounces += 1
-			TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
+			TankVFX.spawn_ricochet(self, mats, hit_pos, hit_normal)
 			if show_cam:
 				shooter.hud.show_hitcam(false, true, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [])
 			vel = vel.bounce(hit_normal) * 0.55
@@ -159,18 +167,18 @@ func _handle_hit(hit: Dictionary):
 			return
 
 		global_position = hit_pos
-		if res.pen_mm >= res.effective_mm * 0.9:
-			TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale * 0.85)
+		if res.pen_mm >= res.effective_mm:
+			TankVFX.spawn_explosion(self, mats, hit_pos, spec.blast_scale * 0.85)
 			var hit_res = collider.receive_armor_hit(hit_pos, vel.normalized(), spec)
 			if show_cam:
 				shooter.hud.show_hitcam(true, false, hit_res.hit_ammo, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, hit_res.names, hit_res.damaged_mods)
 			_apply_splash_damage(hit_pos, collider)
 		else:
-			TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
+			TankVFX.spawn_ricochet(self, mats, hit_pos, hit_normal)
 			if show_cam:
 				shooter.hud.show_hitcam(false, false, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [])
 			if spec.blast_radius > 6.0:
-				TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale)
+				TankVFX.spawn_explosion(self, mats, hit_pos, spec.blast_scale)
 			_apply_splash_damage(hit_pos)
 		_cleanup_and_free()
 		return
@@ -179,15 +187,15 @@ func _handle_hit(hit: Dictionary):
 	var impact_cos = abs(vel.normalized().dot(hit_normal))
 	if spec.get("can_ricochet", false) and bounces < 1 and impact_cos < 0.25:
 		bounces += 1
-		TankVFX.spawn_ricochet(shooter, mats, hit_pos, hit_normal)
+		TankVFX.spawn_ricochet(self, mats, hit_pos, hit_normal)
 		vel = vel.bounce(hit_normal) * 0.58
 		global_position = hit_pos + hit_normal * 0.15
 		return
 
 	global_position = hit_pos
-	TankVFX.spawn_explosion(shooter, mats, hit_pos, spec.blast_scale)
+	TankVFX.spawn_explosion(self, mats, hit_pos, spec.blast_scale)
 
-	if cam != null:
+	if cam != null and is_instance_valid(shooter):
 		var dist = shooter.global_position.distance_to(hit_pos)
 		if dist < 85.0:
 			cam.add_shake((1.0 - dist / 85.0) * 0.30 * clamp(spec.blast_scale, 0.5, 1.5))
@@ -195,6 +203,9 @@ func _handle_hit(hit: Dictionary):
 	_apply_splash_damage(hit_pos)
 
 	_cleanup_and_free()
+
+func _is_enemy_side(node: Node) -> bool:
+	return node.is_in_group("enemy") or node.is_in_group("enemy_aircraft")
 
 func _apply_splash_damage(hit_pos: Vector3, excluded_target: Node = null):
 	if spec.get("blast_radius", 0.0) <= 0.0:
@@ -213,8 +224,6 @@ func _cleanup_and_free():
 		remove_child(trail)
 		scene_root.add_child(trail)
 		trail.global_position = t_pos
-		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_instance_valid(trail):
-				trail.queue_free()
-		)
+		# Bağlantı izin kendisine: mermi silinse de çalışır
+		get_tree().create_timer(0.6).timeout.connect(trail.queue_free)
 	queue_free()

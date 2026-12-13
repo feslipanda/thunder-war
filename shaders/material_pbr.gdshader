@@ -8,6 +8,12 @@ uniform float detail_strength : hint_range(0.0, 1.0) = 0.12;
 uniform float macro_scale = 18.0;
 uniform float micro_scale = 76.0;
 
+varying vec3 local_pos;
+
+void vertex() {
+	local_pos = VERTEX;
+}
+
 float hash31(vec3 p) {
 	p = fract(p * 0.1031);
 	p += dot(p, p.yzx + 33.33);
@@ -34,9 +40,8 @@ float noise3(vec3 p) {
 }
 
 void fragment() {
-	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float macro = noise3(wp * macro_scale);
-	float micro = noise3(wp * micro_scale);
+	float macro = noise3(local_pos * macro_scale);
+	float micro = noise3(local_pos * micro_scale);
 	float wear = smoothstep(0.58, 0.82, macro * 0.72 + micro * 0.28);
 	vec3 color = base_color.rgb * mix(0.86, 1.08, macro);
 	color = mix(color, color * 0.72, wear * detail_strength);
