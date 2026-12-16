@@ -231,7 +231,8 @@ func _update_turret_and_fire(delta: float, sees_target: bool):
 		var m_spd: float = float(bot_shell_spec.get("muzzle_speed", 860.0))
 		var t_flight := dist / maxf(m_spd, 100.0)
 		var drop := 0.5 * 9.81 * t_flight * t_flight
-		aim_point = target_ref.global_position + Vector3(0, 1.35 + drop, 0)
+		var target_velocity := target_ref.velocity if "velocity" in target_ref else Vector3.ZERO
+		aim_point = target_ref.global_position + target_velocity * t_flight + Vector3(0, 1.35 + drop, 0)
 	else:
 		aim_point = global_position - transform.basis.z * 40.0 + Vector3(0, 1.6, 0)
 
