@@ -152,7 +152,7 @@ func _handle_hit(hit: Dictionary):
 			if world != null and "battle_manager" in world and world.battle_manager != null:
 				world.battle_manager.record_bounce(collider)
 			if show_cam:
-				shooter.hud.show_hitcam(false, true, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [])
+				shooter.hud.show_hitcam(false, true, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [], [], collider.model.turret.rotation.y)
 			vel = vel.bounce(hit_normal) * 0.55
 			global_position = hit_pos + hit_normal * 0.18
 			return
@@ -164,14 +164,14 @@ func _handle_hit(hit: Dictionary):
 			if world != null and "battle_manager" in world and world.battle_manager != null:
 				world.battle_manager.record_hit(shooter, collider, true)
 			if show_cam:
-				shooter.hud.show_hitcam(true, false, hit_res.hit_ammo, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, hit_res.names, hit_res.damaged_mods, hit_res.get("hit_ammo_sides", []))
+				shooter.hud.show_hitcam(true, false, hit_res.hit_ammo, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, hit_res.names, hit_res.damaged_mods, hit_res.get("hit_ammo_sides", []), collider.model.turret.rotation.y)
 			_apply_splash_damage(hit_pos, collider)
 		else:
 			TankVFX.spawn_ricochet(self, mats, hit_pos, hit_normal)
 			if world != null and "battle_manager" in world and world.battle_manager != null:
 				world.battle_manager.record_hit(shooter, collider, false)
 			if show_cam:
-				shooter.hud.show_hitcam(false, false, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [])
+				shooter.hud.show_hitcam(false, false, false, collider.is_dead, spec.id, local_hit, local_dir, collider.crew_hp, [], [], [], collider.model.turret.rotation.y)
 			if spec.blast_radius > 6.0:
 				TankVFX.spawn_explosion(self, mats, hit_pos, spec.blast_scale)
 			_apply_splash_damage(hit_pos)

@@ -31,6 +31,7 @@ var hitcam_mods_label: Label
 var hitcam_crew_label: Label
 var hitcam_timer := 0.0
 var hitcam_cam: Camera3D
+var hitcam_turret_pivot: Node3D
 var hitcam_crew_meshes: Array[MeshInstance3D] = []
 var hitcam_ammo_meshes: Array[MeshInstance3D] = []
 var hitcam_shell_root: Node3D
@@ -512,13 +513,16 @@ func _build_top_right_hitcam():
 	hull_m.position.y = 0.95
 	root.add_child(hull_m)
 
+	hitcam_turret_pivot = Node3D.new()
+	hitcam_turret_pivot.position = Vector3(0, 2.3, -0.15)
+	root.add_child(hitcam_turret_pivot)
+
 	var tur_m = MeshInstance3D.new()
 	var tbox = BoxMesh.new()
 	tbox.size = Vector3(2.7, 0.95, 3.1)
 	tur_m.mesh = tbox
-	tur_m.position = Vector3(0, 2.3, -0.15)
 	tur_m.material_override = ghost_mat
-	root.add_child(tur_m)
+	hitcam_turret_pivot.add_child(tur_m)
 
 	var bar_m = MeshInstance3D.new()
 	var bcyl = CylinderMesh.new()
@@ -527,9 +531,9 @@ func _build_top_right_hitcam():
 	bcyl.height = 4.6
 	bar_m.mesh = bcyl
 	bar_m.rotation.x = deg_to_rad(90)
-	bar_m.position = Vector3(0, 2.35, -3.6)
+	bar_m.position = Vector3(0, 0.05, -3.45)
 	bar_m.material_override = ghost_mat
-	root.add_child(bar_m)
+	hitcam_turret_pivot.add_child(bar_m)
 
 	hitcam_alive_mat = StandardMaterial3D.new()
 	hitcam_alive_mat.albedo_color = Color(0.68, 0.74, 0.78)
@@ -563,15 +567,20 @@ func _build_top_right_hitcam():
 		Vector3(0.0, 2.58, 1.05),
 		Vector3(0.75, 1.05, -2.35),
 	]
-	for p in crew_pos:
+	for i in range(crew_pos.size()):
+		var p: Vector3 = crew_pos[i]
 		var cm = MeshInstance3D.new()
 		var cap = CapsuleMesh.new()
 		cap.radius = 0.28
 		cap.height = 0.85
 		cm.mesh = cap
-		cm.position = p
+		if i >= 1 and i <= 3:
+			cm.position = p - hitcam_turret_pivot.position
+			hitcam_turret_pivot.add_child(cm)
+		else:
+			cm.position = p
+			root.add_child(cm)
 		cm.material_override = hitcam_alive_mat
-		root.add_child(cm)
 		hitcam_crew_meshes.append(cm)
 
 	for side in [-1, 1]:
@@ -701,7 +710,7 @@ func _build_top_right_hitcam():
 	hitcam_crew_label.add_theme_color_override("font_color", Color(0.95, 0.28, 0.22))
 	overlay.add_child(hitcam_crew_label)
 
-func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: bool, shell_id: String, local_hit: Vector3, local_dir: Vector3, crew_hp: Array, _knocked_names: Array, damaged_mods: Array, hit_ammo_sides: Array = []):
+func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: bool, shell_id: String, local_hit: Vector3, local_dir: Vector3, crew_hp: Array, _knocked_names: Array, damaged_mods: Array, hit_ammo_sides: Array = [], turret_yaw := 0.0):
 	hitcam_panel.visible = true
 	hitcam_timer = 6.0
 	hitcam_anim_t = 0.0
@@ -710,6 +719,7 @@ func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: boo
 	hitcam_pen = penetrated
 	hitcam_ric = ricocheted
 	hitcam_ammo_hit = ammo_hit
+	hitcam_turret_pivot.rotation.y = turret_yaw
 
 	var s_idx = 0 if shell_id == "AP" else (1 if shell_id == "APHE" else 2)
 	for vi in range(hitcam_shell_variants.size()):
