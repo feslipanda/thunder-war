@@ -22,8 +22,6 @@ const CL_FLAP := 0.45             # CL shift at full flaps
 const FLAP_CLMAX_GAIN := 0.28     # CLmax increase at full flaps
 # --- Control law ---
 const Q_REF := 3445.0             # dynamic pressure of full control authority (0.5 * 1.225 * 75^2)
-const N_MAX := 9.0                # G limiter for the pitch command
-const ALPHA_GAIN := 4.5           # 1/s, AoA error -> pitch rate
 # --- Ground handling ---
 const VR := 50.0                  # m/s, rotation speed (tune)
 const MAX_GROUND_PITCH := 0.21    # rad (~12 deg), tail-strike limit (tune to model geometry)
@@ -42,7 +40,6 @@ const MOUSE_SENSITIVITY := 0.35   # cursor pixels per mouse count (was 1.15)
 const STICK_RANGE := 0.30         # fraction of the viewport that equals full stick
 const STICK_EXPO := 0.45          # 0 = linear, 1 = cubic (finer control near the centre)
 # --- Lateral control ---
-const BANK_GAIN := 5.0            # 1/s, bank error -> roll rate
 const MAX_ROLL_RATE := 4.2        # rad/s
 const ROLL_KEY_RATE := 3.6        # rad/s, A/D barrel roll
 const SLIP_GAIN := 2.2            # 1/s, sideslip -> yaw rate (weathervane)
@@ -97,17 +94,14 @@ var yaw_right_pressed := false
 var flap_amount := 0.0
 var bomb_count := BOMB_COUNT_MAX
 var fire_timer := 0.0
-var bomb_sight_timer := 0.0
 var airspeed := 0.0
 var angle_of_attack := 0.0
 var stalled := false
-var stall_timer := 0.0  # legacy, unused (stall is now _separation)
 var _separation := 0.0        # 0 = attached flow, 1 = fully stalled
 var _path_rate_pitch := 0.0   # rad/s the velocity vector rotates in the pitch plane
 var _path_rate_yaw := 0.0     # rad/s the velocity vector rotates about the body yaw axis
 var _ground_timer := 0.0      # > 0 while the gear is (recently) on the ground
 var ground_contact := false
-var _roll_latch := 0.0        # keeps the roll direction stable when the bank error is ~180 deg
 var _suppress_fire_until_release := false
 var free_look_pressed := false
 var free_look_yaw := 0.0
@@ -366,7 +360,6 @@ func _physics_process(delta: float):
 			# A/D held: pure barrel roll about the fuselage axis through the pivot. The nose is held
 			# where it points (no path following, no sideslip correction), so the camera and the
 			# flight path stay steady while the wings go round 360 deg.
-			_roll_latch = 0.0
 			roll_target = -float(roll_keys) * ROLL_KEY_RATE * authority * roll_gain
 			pitch_target = float(pitch_keys) * 1.3 * authority
 			yaw_target = float(yaw_input) * 0.6 * authority
@@ -537,22 +530,6 @@ func _drag_coefficient(cl: float, alpha: float, sideslip: float) -> float:
 	var cd := 0.022 + 0.047 * cl * cl + flap_amount * 0.035 + gear_animation * 0.012 + absf(sideslip) * 0.18
 	return cd + _separation * 1.1 * sin(alpha) * sin(alpha)   # post-stall drag rise
 
-# Pitch stick (-1..1) -> target angle of attack. Neutral = 1 g trim; max is below the stall angle and the G limit.
-func _alpha_command(stick: float, q_bar: float, n_hold: float = 1.0) -> float:
-	var qs := maxf(q_bar * WING_AREA, 1.0)
-	var cl_flap := flap_amount * CL_FLAP
-	var alpha_trim := clampf((n_hold * MASS * GRAVITY / qs - CL0 - cl_flap) / CL_ALPHA, -0.05, STALL_ANGLE * 0.8)
-	var alpha_g := (N_MAX * MASS * GRAVITY / qs - CL0 - cl_flap) / CL_ALPHA
-	var alpha_up := maxf(minf(STALL_ANGLE * 0.82, alpha_g), alpha_trim)
-	if stick >= 0.0:
-		return lerpf(alpha_trim, alpha_up, stick)
-	return lerpf(alpha_trim, -STALL_ANGLE * 0.5, -stick)
-
-# Largest bank the wing can sustain in level flight (load factor n = 1 / cos(bank))
-func _max_bank_angle(q_bar: float) -> float:
-	var n_avail := q_bar * WING_AREA * CL_MAX / (MASS * GRAVITY)
-	return clampf(acos(clampf(1.0 / maxf(n_avail, 1.0), -1.0, 1.0)), deg_to_rad(25.0), deg_to_rad(80.0))
-
 func _touching_ground() -> bool:
 	if ground_contact:
 		return true
@@ -672,7 +649,6 @@ func _respawn():
 	throttle = 0.0
 	velocity = Vector3.ZERO
 	angular_velocity_local = Vector3.ZERO
-	stall_timer = 0.0
 	stalled = false
 	_separation = 0.0
 	_path_rate_pitch = 0.0
