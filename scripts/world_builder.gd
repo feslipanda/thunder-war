@@ -555,11 +555,14 @@ func build_east_flank():
 
 func build_arena_bounds():
 	var wall_defs = [
-		[Vector3(0, 14.0, -ARENA_HALF_SIZE), Vector3(ARENA_HALF_SIZE * 2.0, 36.0, 4.0)],
 		[Vector3(0, 14.0, ARENA_HALF_SIZE), Vector3(ARENA_HALF_SIZE * 2.0, 36.0, 4.0)],
 		[Vector3(-ARENA_HALF_SIZE, 14.0, 0), Vector3(4.0, 36.0, ARENA_HALF_SIZE * 2.0)],
 		[Vector3(ARENA_HALF_SIZE, 14.0, 0), Vector3(4.0, 36.0, ARENA_HALF_SIZE * 2.0)],
 	]
+	var runway_gap := 120.0
+	var side_width := (ARENA_HALF_SIZE * 2.0 - runway_gap) * 0.5
+	wall_defs.append([Vector3(-(runway_gap + side_width) * 0.5, 14.0, -ARENA_HALF_SIZE), Vector3(side_width, 36.0, 4.0)])
+	wall_defs.append([Vector3((runway_gap + side_width) * 0.5, 14.0, -ARENA_HALF_SIZE), Vector3(side_width, 36.0, 4.0)])
 	for wd in wall_defs:
 		var wall = StaticBody3D.new()
 		wall.position = wd[0]
