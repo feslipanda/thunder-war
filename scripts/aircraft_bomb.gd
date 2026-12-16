@@ -64,6 +64,8 @@ func _detonate(hit_pos: Vector3):
 	if detonated:
 		return
 	detonated = true
+	var scene_root := get_tree().current_scene
+	var battle_manager = scene_root.battle_manager if scene_root != null and "battle_manager" in scene_root else null
 	TankVFX.spawn_explosion(self, mats, hit_pos, BOMB_SPEC.blast_scale)
 	for d in get_tree().get_nodes_in_group("destructible"):
 		if is_instance_valid(d) and d is Node3D and d.has_method("knock_over"):
@@ -74,6 +76,8 @@ func _detonate(hit_pos: Vector3):
 			continue
 		if not target.has_method("receive_he_splash"):
 			continue
-		if target.global_position.distance_to(hit_pos) <= BOMB_SPEC.blast_radius:
+		if target.global_position.distance_to(hit_pos) < BOMB_SPEC.blast_radius:
 			target.receive_he_splash(hit_pos, BOMB_SPEC, shooter)
+			if battle_manager != null:
+				battle_manager.record_hit(shooter, target, false)
 	queue_free()
