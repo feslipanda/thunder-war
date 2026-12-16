@@ -80,7 +80,7 @@ func _physics_process(delta: float):
 	if target != null and target_is_air:
 		var distance = global_position.distance_to(target.global_position)
 		var target_velocity: Vector3 = target.get("velocity") if "velocity" in target else Vector3.ZERO
-		aim_point = target.global_position + Vector3.UP * 0.6 + target_velocity * clamp(distance / 500.0, 0.0, 1.5)
+		aim_point = target.global_position + Vector3.UP * 0.6 + target_velocity * clamp(distance / CANNON_SPEC.muzzle_speed, 0.0, 1.5)
 		desired_speed = 165.0
 	elif target != null and not strafe_pullup:
 		# Yer hedefine dalış (strafing run)
