@@ -36,7 +36,7 @@ func setup(parent: Node3D):
 	cam.current = true
 
 func handle_mouse_motion(relative: Vector2):
-	var sens = lerp(MOUSE_SENS, ZOOM_MOUSE_SENS, zoom_blend)
+	var sens: float = ZOOM_MOUSE_SENS * 0.65 if is_gunner_sight else lerp(MOUSE_SENS, ZOOM_MOUSE_SENS, zoom_blend)
 	aim_yaw -= relative.x * sens
 	aim_pitch -= relative.y * sens
 	aim_pitch = clamp(aim_pitch, -0.75, 0.35)
@@ -51,13 +51,16 @@ func update(delta: float, tank_pos: Vector3, cupola_pos: Vector3, speed_ratio: f
 
 	shake_strength = move_toward(shake_strength, 0.0, 1.4 * delta)
 
-	if is_gunner_sight and has_gunner_optic:
+	if is_gunner_sight and has_gun_optic:
+		var rot_smooth_g := 26.0
+		smooth_yaw = lerp_angle(smooth_yaw, aim_yaw, clampf(rot_smooth_g * delta, 0.0, 1.0))
+		smooth_pitch = lerp(smooth_pitch, aim_pitch, clampf(rot_smooth_g * delta, 0.0, 1.0))
 		var shake_off := Vector3(randf_range(-shake_strength, shake_strength), randf_range(-shake_strength, shake_strength), 0.0) * 0.15
 		cam_yaw.global_position = gun_optic_pos + shake_off
-		cam_yaw.global_transform.basis = gun_optic_basis.orthonormalized()
-		cam_pitch.rotation = Vector3.ZERO
+		cam_yaw.rotation = Vector3(0.0, smooth_yaw, 0.0)
+		cam_pitch.rotation = Vector3(smooth_pitch, 0.0, 0.0)
 		cam.position = Vector3.ZERO
-		var target_fov := 11.0 if is_zoomed else 18.0
+		var target_fov := 11.0 if is_zoomed else 22.0
 		cam.fov = lerpf(cam.fov, target_fov, clampf(16.0 * delta, 0.0, 1.0))
 		return 1.0
 

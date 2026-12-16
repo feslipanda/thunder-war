@@ -101,10 +101,10 @@ class CrosshairWidget extends Control:
 					draw_string(font, Vector2(c.x + side * dx - 7.0, c.y + 20.0), str(val), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
 
 			# Sol taraf stadiametrik dikey mesafe ölçeği
-			var sx := c.x - 240.0
+			var sx: float = c.x - 240.0
 			draw_line(Vector2(sx, c.y - 70.0), Vector2(sx, c.y + 70.0), ink, 1.4)
 			for si in range(5):
-				var sy := c.y - 60.0 + float(si) * 30.0
+				var sy: float = c.y - 60.0 + float(si) * 30.0
 				draw_line(Vector2(sx - 8.0, sy), Vector2(sx + 8.0, sy), ink, 1.4)
 
 			# Üstte anlık mesafe okuması

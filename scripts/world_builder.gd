@@ -159,7 +159,7 @@ func _toggle_pause():
 func knock_destructibles_in_radius(pos: Vector3, radius: float):
 	for d in get_tree().get_nodes_in_group("destructible"):
 		if is_instance_valid(d) and d is Node3D and d.has_method("knock_over"):
-			var dist := d.global_position.distance_to(pos)
+			var dist: float = (d as Node3D).global_position.distance_to(pos)
 			if dist <= radius:
 				d.knock_over(d.global_position - pos)
 

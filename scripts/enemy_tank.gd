@@ -217,7 +217,7 @@ func _get_obstacle_avoidance() -> float:
 		q.exclude = [get_rid()]
 		var h := space.intersect_ray(q)
 		if not h.is_empty() and h.collider is StaticBody3D and not h.collider.is_in_group("destructible"):
-			var weight := 1.0 - (h.position.distance_to(origin) / float(r["len"]))
+			var weight: float = 1.0 - ((h.position as Vector3).distance_to(origin) / float(r["len"]))
 			steer_sum += float(r["side"]) * (0.6 + weight)
 			hit_any = true
 	if hit_any:
