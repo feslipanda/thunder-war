@@ -48,9 +48,15 @@ var _bot_counter := 0
 var _scoreboard_entries: Dictionary = {}
 var _spawn_alert_timer := 0.0
 var spawn_camp_alert := false
+var _initial_vehicle_mode := "tank"
+var _initial_tank_class := "medium"
+var _initial_plane_loadout := "cas"
 
 func setup(p_world: Node3D):
 	world = p_world
+	_initial_vehicle_mode = str(get_tree().root.get_meta("selected_vehicle_mode", "tank"))
+	_initial_tank_class = str(get_tree().root.get_meta("selected_tank_class", "medium"))
+	_initial_plane_loadout = str(get_tree().root.get_meta("selected_plane_loadout", "cas"))
 	battle_hud = BattleHUD.new()
 	battle_hud.deploy_requested.connect(_on_deploy_requested)
 	battle_hud.restart_requested.connect(_on_restart_requested)
@@ -591,7 +597,13 @@ func _trigger_end_match(victory: bool, reason: String):
 		battle_hud.show_end_screen(victory, reason, MATCH_DURATION - match_time_left, ally_tickets, enemy_tickets, stats)
 	)
 
+func restore_initial_vehicle_meta():
+	get_tree().root.set_meta("selected_vehicle_mode", _initial_vehicle_mode)
+	get_tree().root.set_meta("selected_tank_class", _initial_tank_class)
+	get_tree().root.set_meta("selected_plane_loadout", _initial_plane_loadout)
+
 func _on_restart_requested():
+	restore_initial_vehicle_meta()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()

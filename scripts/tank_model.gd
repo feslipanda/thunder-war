@@ -600,3 +600,7 @@ func launch_turret_toss(parent_tank: Node3D):
 
 	rb.linear_velocity = Vector3(randf_range(-7.0, 7.0), randf_range(28.0, 38.0), randf_range(-7.0, 7.0))
 	rb.angular_velocity = Vector3(randf_range(-5.5, 5.5), randf_range(-4.0, 4.0), randf_range(-5.5, 5.5))
+	scene_root.get_tree().create_timer(16.0).timeout.connect(func():
+		if is_instance_valid(rb):
+			rb.queue_free()
+	)

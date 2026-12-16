@@ -419,6 +419,7 @@ func _refresh_ui():
 
 func _on_battle_pressed():
 	get_tree().root.set_meta("selected_vehicle_mode", current_mode)
+	get_tree().root.set_meta("selected_plane_loadout", "cas")
 	if current_mode == "tank":
 		get_tree().root.set_meta("selected_tank_class", VEHICLES["tank"][selected_tank_idx]["id"])
 	else:

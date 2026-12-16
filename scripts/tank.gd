@@ -124,7 +124,8 @@ func _physics_process(delta):
 				var rel: Vector3 = last_attacker.global_position - global_position
 				tank_cam.aim_yaw = lerp_angle(tank_cam.aim_yaw, atan2(rel.x, rel.z), clampf(delta * 2.5, 0.0, 1.0))
 				tank_cam.aim_pitch = lerpf(tank_cam.aim_pitch, -0.22, clampf(delta * 2.5, 0.0, 1.0))
-			tank_cam.update(delta, global_position, model.cupola.global_position, 0.0, get_world_3d(), get_rid())
+			var cup_pos := model.cupola.global_position if (is_instance_valid(model.cupola) and is_instance_valid(model.turret) and model.turret.get_parent() == model.hull_pivot) else (global_position + Vector3(0, 2.3, 0))
+			tank_cam.update(delta, global_position, cup_pos, 0.0, get_world_3d(), get_rid())
 		return
 
 	_update_spawn_protection(delta)
@@ -313,14 +314,28 @@ func _complete_repair():
 
 func _on_tank_destroyed(ammo_rack: bool):
 	is_dead = true
+	remove_from_group("damageable")
 	is_repairing = false
 	repair_timer = 0.0
 	current_speed = 0.0
 	angular_vel = 0.0
 	velocity = Vector3.ZERO
-	TankVFX.spawn_explosion(self, mats, global_position + Vector3(0, 1.5, 0), 1.8)
+	if tank_cam != null:
+		tank_cam.is_zoomed = false
+		tank_cam.is_gunner_sight = false
+	if xray_enabled:
+		xray_enabled = false
+		model.set_xray(false, crew_hp)
+	model.turn_into_wreck(self, mats)
+	if sfx != null:
+		sfx.update_engine(0.0, 0.0, 0.0, max_forward_speed, 0, false)
 	if ammo_rack:
+		TankVFX.spawn_explosion(self, mats, global_position + Vector3(0, 1.5, 0), 2.3)
 		TankSFX.play_ammo_explosion(self, global_position)
+		if world != null and "battle_manager" in world and world.battle_manager != null:
+			model.launch_turret_toss(self)
+	else:
+		TankVFX.spawn_explosion(self, mats, global_position + Vector3(0, 1.5, 0), 1.8)
 	if world != null and "battle_manager" in world and world.battle_manager != null:
 		world.battle_manager.record_kill(last_attacker, self, last_weapon_name, ammo_rack, damagers)
 		world.battle_manager.on_player_destroyed()
@@ -330,6 +345,7 @@ func _on_tank_destroyed(ammo_rack: bool):
 func _respawn():
 	if not is_inside_tree():
 		return
+	add_to_group("damageable")
 	crew_hp = VehicleData.make_crew_hp(tank_class)
 	_reset_modules()
 	_sync_damage_visuals()

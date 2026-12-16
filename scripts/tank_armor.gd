@@ -89,7 +89,7 @@ static func _get_armor_info(tank_node: Node3D, hit_pos: Vector3, hit_normal: Vec
 		var turret_node = _get_turret_node(tank_node)
 		var t_n = (turret_node.global_transform.basis.inverse() * hit_normal).normalized() if turret_node != null else local_n
 		var t_pos = turret_node.to_local(hit_pos) * 1.3 if turret_node != null else local_pos
-		if t_pos.z < -2.4:
+		if t_pos.z < -2.2:
 			return {"mm": 38.0, "min_slope_deg": 0.0}
 		if t_n.y > 0.65:
 			return {"mm": float(cfg["turret_roof"]), "min_slope_deg": 0.0}
@@ -172,6 +172,7 @@ static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dic
 		if modules.get("barrel", 1.0) > 0.19:
 			modules["barrel"] = max(0.0, modules["barrel"] - 0.9)
 			damaged_mods.append("Namlu")
+		return {"knocked": knocked, "hit_ammo": false, "hit_ammo_sides": [false, false], "damaged_mods": damaged_mods}
 
 	# Taret halkası
 	if local_hit.y > 1.45 and local_hit.y < 2.25 and abs(local_hit.z + 0.2) < 1.8:
