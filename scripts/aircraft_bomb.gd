@@ -65,11 +65,15 @@ func _detonate(hit_pos: Vector3):
 		return
 	detonated = true
 	TankVFX.spawn_explosion(self, mats, hit_pos, BOMB_SPEC.blast_scale)
-	for target in get_tree().get_nodes_in_group("tank"):
+	for d in get_tree().get_nodes_in_group("destructible"):
+		if is_instance_valid(d) and d is Node3D and d.has_method("knock_over"):
+			if d.global_position.distance_to(hit_pos) <= BOMB_SPEC.blast_radius:
+				d.knock_over(d.global_position - hit_pos)
+	for target in get_tree().get_nodes_in_group("damageable"):
 		if target == shooter or not is_instance_valid(target):
 			continue
 		if not target.has_method("receive_he_splash"):
 			continue
 		if target.global_position.distance_to(hit_pos) <= BOMB_SPEC.blast_radius:
-			target.receive_he_splash(hit_pos, BOMB_SPEC)
+			target.receive_he_splash(hit_pos, BOMB_SPEC, shooter)
 	queue_free()

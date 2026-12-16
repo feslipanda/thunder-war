@@ -5,6 +5,7 @@ const TankVFX = preload("res://scripts/tank_vfx.gd")
 const PBR_SHADER = preload("res://shaders/material_pbr.gdshader")
 
 var hull_pivot: Node3D
+var col_turret: CollisionShape3D
 var col_barrel: CollisionShape3D
 var turret: Node3D
 var cupola: MeshInstance3D
@@ -33,6 +34,7 @@ var crew_meshes: Array[MeshInstance3D] = []
 var xray_ghost_mat: StandardMaterial3D
 var crew_alive_mat: StandardMaterial3D
 var crew_dead_mat: StandardMaterial3D
+var _xray_crew_mats: Array[StandardMaterial3D] = []
 
 func _get_health_color(hp: float) -> Color:
 	if hp >= 0.99:
@@ -75,7 +77,7 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 	col.position.y = 0.71 * sc
 	parent.add_child(col)
 
-	var col_turret = CollisionShape3D.new()
+	col_turret = CollisionShape3D.new()
 	var t_shape = CylinderShape3D.new()
 	var turret_radius = 1.22
 	var turret_height = 0.92
@@ -169,12 +171,12 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 	# Paletler, tam oturan yan etekler ve büyük yol tekerlekleri
 	for side in [-1, 1]:
 		var track_main = GameMaterials.make_box(Vector3(0.62, 0.85, 4.7), mats.mat_track)
-		track_main.position = Vector3(1.58 * side, 0.46, 0.35)
+		track_main.position = Vector3(1.58 * side, 0.425, 0.35)
 		hull_pivot.add_child(track_main)
 
 		# Ön kırılabilir palet parçası
 		var t_front = GameMaterials.make_box(Vector3(0.62, 0.82, 1.25), mats.mat_track)
-		t_front.position = Vector3(1.58 * side, 0.48, -2.55)
+		t_front.position = Vector3(1.58 * side, 0.41, -2.55)
 		hull_pivot.add_child(t_front)
 
 		var t_broken = Node3D.new()
@@ -374,7 +376,7 @@ func build(parent: CharacterBody3D, mats: GameMaterials, is_enemy := false, tank
 
 func sync_barrel_collider(_parent_tank: CharacterBody3D):
 	if is_instance_valid(col_barrel) and is_instance_valid(barrel_group):
-		var target_pos = barrel_group.global_position - barrel_group.global_transform.basis.z * (2.1 * hull_pivot.scale.z)
+		var target_pos = barrel_group.global_position - barrel_group.global_transform.basis.z.normalized() * (2.1 * hull_pivot.scale.z)
 		col_barrel.global_position = target_pos
 		col_barrel.global_rotation = barrel_group.global_rotation
 
@@ -398,6 +400,12 @@ func _setup_xray(crew_count := 4):
 
 	crew_alive_mat = GameMaterials.make_mat(Color(0.68, 0.74, 0.78), 0.45, 0.2, Color(0.28, 0.36, 0.32), 0.45)
 	crew_dead_mat = GameMaterials.make_mat(Color(0.95, 0.22, 0.16), 0.3, 0.1, Color(0.95, 0.15, 0.1), 1.6)
+	_xray_crew_mats = [
+		GameMaterials.make_mat(Color(0.62, 0.68, 0.72), 0.4, 0.2, Color(0.62, 0.68, 0.72), 0.8),
+		GameMaterials.make_mat(Color(0.95, 0.82, 0.16), 0.4, 0.2, Color(0.95, 0.82, 0.16), 1.4),
+		GameMaterials.make_mat(Color(0.92, 0.22, 0.16), 0.4, 0.2, Color(0.92, 0.22, 0.16), 1.4),
+		GameMaterials.make_mat(Color(0.22, 0.04, 0.04), 0.4, 0.2, Color(0.22, 0.04, 0.04), 1.4),
+	]
 
 	_collect_outer_meshes(hull_pivot)
 
@@ -496,8 +504,9 @@ func set_xray(enabled: bool, crew_alive: Array):
 
 func update_xray_crew(crew_hp: Array):
 	for i in range(min(crew_meshes.size(), crew_hp.size())):
-		var col = _get_health_color(crew_hp[i])
-		var mat = GameMaterials.make_mat(col, 0.4, 0.2, col, 0.8 if crew_hp[i] >= 0.99 else 1.4)
+		var hp: float = crew_hp[i]
+		var tier := 0 if hp >= 0.99 else (1 if hp >= 0.55 else (2 if hp >= 0.20 else 3))
+		var mat := _xray_crew_mats[tier]
 		var person = crew_meshes[i].get_parent()
 		for ch in person.get_children():
 			if ch is MeshInstance3D:
@@ -564,21 +573,28 @@ func launch_turret_toss(parent_tank: Node3D):
 	if not is_instance_valid(turret):
 		return
 	var scene_root = parent_tank.get_tree().current_scene
+	if scene_root == null:
+		return
+	if is_instance_valid(col_turret):
+		col_turret.disabled = true
+	if is_instance_valid(col_barrel):
+		col_barrel.disabled = true
 	var xf = turret.global_transform
+	var turret_scale := hull_pivot.scale if is_instance_valid(hull_pivot) else Vector3.ONE
 
 	var rb = RigidBody3D.new()
 	rb.mass = 8.0
-	rb.transform = xf
+	rb.transform = xf.orthonormalized()
 	var col = CollisionShape3D.new()
 	var cyl = CylinderShape3D.new()
-	cyl.radius = 1.7
-	cyl.height = 1.3
+	cyl.radius = 1.3 * turret_scale.x
+	cyl.height = 1.0 * turret_scale.y
 	col.shape = cyl
-	col.position.y = 0.5
+	col.position.y = 0.4 * turret_scale.y
 	rb.add_child(col)
 
 	hull_pivot.remove_child(turret)
-	turret.transform = Transform3D.IDENTITY
+	turret.transform = Transform3D(Basis.from_scale(turret_scale), Vector3.ZERO)
 	rb.add_child(turret)
 	scene_root.add_child(rb)
 

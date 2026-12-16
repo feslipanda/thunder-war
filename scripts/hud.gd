@@ -40,6 +40,7 @@ var hitcam_alive_mat: StandardMaterial3D
 var hitcam_dead_mat: StandardMaterial3D
 var hitcam_ammo_mat: StandardMaterial3D
 var hitcam_ammo_hit_mat: StandardMaterial3D
+var _hitcam_crew_mats: Array[StandardMaterial3D] = []
 var hitcam_anim_t := 0.0
 var hitcam_hit_pos := Vector3.ZERO
 var hitcam_hit_dir := Vector3.FORWARD
@@ -57,6 +58,8 @@ var _last_damage_state := 0
 class CrosshairWidget extends Control:
 	var reload_progress := 1.0 # 1.0 = hazır, 0.0..0.99 = doluyor
 	var pen_status := -1       # -1: normal, 0: kırmızı, 1: yeşil, 2: sarı
+	var gunner_sight := false
+	var range_m := -1
 
 	func _draw():
 		var c = size * 0.5
@@ -69,6 +72,45 @@ class CrosshairWidget extends Control:
 			cross_col = Color(1.0, 0.85, 0.18, 0.98)
 		elif pen_status == 0:
 			cross_col = Color(0.95, 0.20, 0.16, 0.98)
+
+		if gunner_sight:
+			var ink := Color(0.04, 0.04, 0.05, 0.92)
+			var font := ThemeDB.fallback_font
+			# Tam ekran dikey & yatay ince siyah nişancı çizgileri
+			draw_line(Vector2(c.x, 0.0), Vector2(c.x, c.y - 12.0), ink, 1.4)
+			draw_line(Vector2(c.x, c.y + 12.0), Vector2(c.x, size.y), ink, 1.4)
+			draw_line(Vector2(0.0, c.y), Vector2(c.x - 12.0, c.y), ink, 1.4)
+			draw_line(Vector2(c.x + 12.0, c.y), Vector2(size.x, c.y), ink, 1.4)
+
+			# Dikey mesafe düşüş çentikleri (8, 12, 16, 20, 24, 28, 32, 36 yüz metre)
+			var drop_marks := [8, 12, 16, 20, 24, 28, 32, 36]
+			for idx in range(drop_marks.size()):
+				var val: int = drop_marks[idx]
+				var dy := float(idx + 1) * 34.0
+				var tick_w := 14.0 if idx % 2 == 0 else 9.0
+				draw_line(Vector2(c.x - tick_w, c.y + dy), Vector2(c.x + tick_w, c.y + dy), ink, 1.5)
+				draw_string(font, Vector2(c.x + tick_w + 6.0, c.y + dy + 4.0), str(val), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+
+			# Yatay önleme/sapma çentikleri (8, 16, 24, 32)
+			var lead_marks := [8, 16, 24, 32]
+			for idx in range(lead_marks.size()):
+				var val: int = lead_marks[idx]
+				var dx := float(idx + 1) * 44.0
+				for side in [-1.0, 1.0]:
+					draw_line(Vector2(c.x + side * dx, c.y - 7.0), Vector2(c.x + side * dx, c.y + 7.0), ink, 1.5)
+					draw_string(font, Vector2(c.x + side * dx - 7.0, c.y + 20.0), str(val), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
+
+			# Sol taraf stadiametrik dikey mesafe ölçeği
+			var sx := c.x - 240.0
+			draw_line(Vector2(sx, c.y - 70.0), Vector2(sx, c.y + 70.0), ink, 1.4)
+			for si in range(5):
+				var sy := c.y - 60.0 + float(si) * 30.0
+				draw_line(Vector2(sx - 8.0, sy), Vector2(sx + 8.0, sy), ink, 1.4)
+
+			# Üstte anlık mesafe okuması
+			if range_m > 0:
+				var r_txt := "%d" % range_m
+				draw_string(font, Vector2(c.x + 18.0, c.y - 18.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.95, 0.96, 0.90))
 
 		# Merkez + nişangah (zırh delme göstergesi)
 		draw_line(c + Vector2(-8, 0), c + Vector2(-2, 0), cross_col, 2.0)
@@ -231,7 +273,7 @@ class TankTopDownWidget extends Control:
 			draw_string(font, Vector2(6, ly), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, info_col)
 
 class MinimapWidget extends Control:
-	var arena_half := 280.0
+	var arena_half := 700.0
 	var terrain_tex: Texture2D = null
 	var building_rects: Array[Rect2] = []
 	var bunker_rects: Array[Rect2] = []
@@ -239,6 +281,11 @@ class MinimapWidget extends Control:
 	var tank_yaw := 0.0
 	var turret_world_yaw := 0.0
 	var target_positions: Array[Vector3] = []
+	var ally_positions: Array[Vector3] = []
+	var ally_spawns: Array = []
+	var enemy_spawns: Array = []
+	var capture_zones: Array = []
+	var spawn_camp_alert := false
 
 	func _to_map(wx: float, wz: float) -> Vector2:
 		var nx = (wx + arena_half) / (arena_half * 2.0)
@@ -256,17 +303,17 @@ class MinimapWidget extends Control:
 		var street_col = Color(0.17, 0.18, 0.19, 0.95)
 		var curb_col = Color(0.32, 0.33, 0.32, 0.85)
 		var line_col = Color(0.55, 0.53, 0.42, 0.55)
-		for off in [-56.0, 0.0, 56.0]:
-			var w = (18.0 if off == 0.0 else 13.0) / (arena_half * 2.0) * size.x
-			var p_ns = _to_map(off, -100.0)
-			var p_ns2 = _to_map(off, 100.0)
+		for off in [-100.0, 0.0, 100.0]:
+			var w = (22.0 if off == 0.0 else 15.0) / (arena_half * 2.0) * size.x
+			var p_ns = _to_map(off, -180.0)
+			var p_ns2 = _to_map(off, 180.0)
 			var r_ns = Rect2(p_ns.x - w * 0.5, p_ns.y, w, p_ns2.y - p_ns.y)
 			draw_rect(r_ns, street_col)
 			draw_rect(r_ns, curb_col, false, 1.0)
 			draw_line(Vector2(p_ns.x, p_ns.y), Vector2(p_ns2.x, p_ns2.y), line_col, 1.0)
 
-			var p_ew = _to_map(-100.0, off)
-			var p_ew2 = _to_map(100.0, off)
+			var p_ew = _to_map(-180.0, off)
+			var p_ew2 = _to_map(180.0, off)
 			var r_ew = Rect2(p_ew.x, p_ew.y - w * 0.5, p_ew2.x - p_ew.x, w)
 			draw_rect(r_ew, street_col)
 			draw_rect(r_ew, curb_col, false, 1.0)
@@ -287,7 +334,33 @@ class MinimapWidget extends Control:
 			var br = _to_map(r.end.x, r.end.y)
 			draw_rect(Rect2(tl, br - tl), Color(0.36, 0.36, 0.33, 0.9))
 
-		# 5. Hedefler
+		# 4b. Ele geçirme bölgeleri (A / B / C)
+		var z_font = ThemeDB.fallback_font
+		for z in capture_zones:
+			var z_pos: Vector3 = z["pos"]
+			var zp = _to_map(z_pos.x, z_pos.z)
+			var zr = float(z["radius"]) / (arena_half * 2.0) * size.x
+			var owner: int = int(z["owner"])
+			var z_col := Color(0.30, 0.70, 1.0, 0.85) if owner > 0 else (Color(1.0, 0.30, 0.25, 0.85) if owner < 0 else Color(0.90, 0.92, 0.95, 0.78))
+			draw_circle(zp, zr, Color(z_col.r, z_col.g, z_col.b, 0.16))
+			draw_arc(zp, zr, 0, TAU, 24, z_col, 1.6)
+			draw_string(z_font, zp + Vector2(-4, 5), str(z["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, z_col)
+
+		# 4c. Spawn üsleri ve spawn kamp uyarısı
+		var blink := (Time.get_ticks_msec() / 250) % 2 == 0
+		for sp in ally_spawns:
+			var sp_p := _to_map(sp.x, sp.z)
+			draw_rect(Rect2(sp_p - Vector2(4, 4), Vector2(8, 8)), Color(0.25, 0.65, 1.0, 0.9))
+			if spawn_camp_alert and blink:
+				var alert_r := 75.0 / (arena_half * 2.0) * size.x
+				draw_arc(sp_p, alert_r, 0, TAU, 20, Color(1.0, 0.18, 0.15, 0.92), 2.0)
+		for sp in enemy_spawns:
+			var sp_p := _to_map(sp.x, sp.z)
+			draw_rect(Rect2(sp_p - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.25, 0.20, 0.9))
+
+		# 5. Hedefler ve dost botlar
+		for ap in ally_positions:
+			draw_circle(_to_map(ap.x, ap.z), 3.2, Color(0.35, 0.78, 1.0))
 		for tp in target_positions:
 			var mp = _to_map(tp.x, tp.z)
 			draw_circle(mp, 3.5, Color(0.95, 0.22, 0.15))
@@ -318,10 +391,7 @@ func _ready():
 
 	crosshair = CrosshairWidget.new()
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	crosshair.custom_minimum_size = Vector2(64, 64)
-	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	crosshair.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(crosshair)
 
 	_build_bottom_left_panel()
@@ -478,6 +548,12 @@ func _build_top_right_hitcam():
 	hitcam_ammo_mat.emission = Color(0.45, 0.35, 0.1)
 	hitcam_ammo_mat.emission_energy_multiplier = 0.5
 	hitcam_ammo_hit_mat = hitcam_dead_mat
+	_hitcam_crew_mats = [
+		GameMaterials.make_mat(Color(0.62, 0.68, 0.72), 0.35, 0.1, Color(0.62, 0.68, 0.72), 0.7),
+		GameMaterials.make_mat(Color(0.95, 0.82, 0.16), 0.35, 0.1, Color(0.95, 0.82, 0.16), 1.5),
+		GameMaterials.make_mat(Color(0.92, 0.22, 0.16), 0.35, 0.1, Color(0.92, 0.22, 0.16), 1.5),
+		GameMaterials.make_mat(Color(0.22, 0.04, 0.04), 0.35, 0.1, Color(0.22, 0.04, 0.04), 1.5),
+	]
 
 	var crew_pos = [
 		Vector3(-0.45, 1.05, -2.45),
@@ -624,7 +700,7 @@ func _build_top_right_hitcam():
 	hitcam_crew_label.add_theme_color_override("font_color", Color(0.95, 0.28, 0.22))
 	overlay.add_child(hitcam_crew_label)
 
-func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: bool, shell_id: String, local_hit: Vector3, local_dir: Vector3, crew_hp: Array, _knocked_names: Array, damaged_mods: Array):
+func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: bool, shell_id: String, local_hit: Vector3, local_dir: Vector3, crew_hp: Array, _knocked_names: Array, damaged_mods: Array, hit_ammo_sides: Array = []):
 	hitcam_panel.visible = true
 	hitcam_timer = 6.0
 	hitcam_anim_t = 0.0
@@ -645,12 +721,14 @@ func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: boo
 			hitcam_crew_meshes[i].visible = true
 			if crew_hp[i] >= 0.20:
 				alive_count += 1
-			var c_col = _get_health_color(crew_hp[i])
-			hitcam_crew_meshes[i].material_override = GameMaterials.make_mat(c_col, 0.35, 0.1, c_col, 0.7 if crew_hp[i] >= 0.99 else 1.5)
+			var hp: float = crew_hp[i]
+			var tier := 0 if hp >= 0.99 else (1 if hp >= 0.55 else (2 if hp >= 0.20 else 3))
+			hitcam_crew_meshes[i].material_override = _hitcam_crew_mats[tier]
 		else:
 			hitcam_crew_meshes[i].visible = false
-	for am in hitcam_ammo_meshes:
-		am.material_override = hitcam_ammo_hit_mat if ammo_hit else hitcam_ammo_mat
+	for ai in range(hitcam_ammo_meshes.size()):
+		var side_hit: bool = hit_ammo_sides[ai] if ai < hit_ammo_sides.size() else ammo_hit
+		hitcam_ammo_meshes[ai].material_override = hitcam_ammo_hit_mat if side_hit else hitcam_ammo_mat
 
 	hitcam_impact_mesh.position = local_hit
 	hitcam_impact_mesh.visible = false
@@ -680,6 +758,9 @@ func show_hitcam(penetrated: bool, ricocheted: bool, ammo_hit: bool, killed: boo
 	hitcam_mods_label.text = " • ".join(damaged_mods) if not damaged_mods.is_empty() else ""
 	hitcam_crew_label.text = "%d / %d" % [alive_count, total_crew]
 
+func _safe_up(dir: Vector3) -> Vector3:
+	return Vector3.RIGHT if absf(dir.normalized().y) > 0.98 else Vector3.UP
+
 func _update_hitcam_anim(delta: float):
 	hitcam_anim_t += delta
 	# Çok yavaş çekim mermi uçuşu (0.0 -> 2.6 sn)
@@ -690,7 +771,7 @@ func _update_hitcam_anim(delta: float):
 		var cur_p = start_pt.lerp(hitcam_hit_pos, fly_t)
 		hitcam_shell_root.visible = true
 		hitcam_shell_root.position = cur_p
-		hitcam_shell_root.look_at_from_position(cur_p, hitcam_hit_pos + hitcam_hit_dir, Vector3.UP)
+		hitcam_shell_root.look_at_from_position(cur_p, hitcam_hit_pos + hitcam_hit_dir, _safe_up(hitcam_hit_dir))
 	else:
 		hitcam_impact_mesh.visible = true
 		var post_t = clamp((hitcam_anim_t - 2.6) / 1.5, 0.0, 1.0)
@@ -700,7 +781,7 @@ func _update_hitcam_anim(delta: float):
 			var bounce_dir = (hitcam_hit_dir + Vector3(0, 0.7, 0)).normalized()
 			var bp = hitcam_hit_pos + bounce_dir * (post_t * 5.0)
 			hitcam_shell_root.position = bp
-			hitcam_shell_root.look_at_from_position(bp, bp + bounce_dir, Vector3.UP)
+			hitcam_shell_root.look_at_from_position(bp, bp + bounce_dir, _safe_up(bounce_dir))
 		elif hitcam_pen:
 			hitcam_shell_root.visible = false
 			var spall_len = lerp(0.08, 1.0, post_t)
@@ -713,7 +794,7 @@ func _update_hitcam_anim(delta: float):
 				var mid = hitcam_hit_pos + s_dir * (1.6 * spall_len)
 				sm.scale = Vector3(1.0, spall_len, 1.0)
 				sm.position = mid
-				sm.look_at_from_position(mid, hitcam_hit_pos + s_dir * 3.4, Vector3.UP)
+				sm.look_at_from_position(mid, hitcam_hit_pos + s_dir * 3.4, _safe_up(s_dir))
 				sm.rotate_object_local(Vector3.RIGHT, deg_to_rad(90))
 		else:
 			hitcam_shell_root.visible = false
@@ -815,9 +896,11 @@ func update_hud(
 	modules: Dictionary,
 	shell_idx: int,
 	zoom_t: float,
-	world_node: Node
+	world_node: Node,
+	gunner_sight := false,
+	aim_dist_m := -1
 ):
-	zoom_vignette.color.a = lerp(0.0, 0.30, zoom_t)
+	zoom_vignette.color.a = lerp(0.0, 0.42 if gunner_sight else 0.30, zoom_t)
 
 	if damage_indicator_timer > 0.0:
 		damage_indicator_timer = max(0.0, damage_indicator_timer - get_physics_process_delta_time())
@@ -836,13 +919,15 @@ func update_hud(
 		repair_label.visible = false
 		repair_bar.visible = false
 
-	# Crosshair dolum halkası + zırh delme rengi
+	# Crosshair dolum halkası + zırh delme rengi + optik retikül
 	var new_prog = 1.0 if reload_timer <= 0.0 else clamp(1.0 - (reload_timer / max(reload_total, 0.001)), 0.0, 1.0)
-	if abs(new_prog - _last_reload_prog) > 0.004 or pen_status != _last_pen_status:
+	if abs(new_prog - _last_reload_prog) > 0.004 or pen_status != _last_pen_status or crosshair.gunner_sight != gunner_sight or crosshair.range_m != aim_dist_m:
 		_last_reload_prog = new_prog
 		_last_pen_status = pen_status
 		crosshair.reload_progress = new_prog
 		crosshair.pen_status = pen_status
+		crosshair.gunner_sight = gunner_sight
+		crosshair.range_m = aim_dist_m
 		crosshair.queue_redraw()
 
 	# Sol alt: büyük dairesel tank diyagramı + modüller + hız/RPM/vites
@@ -875,6 +960,12 @@ func update_hud(
 
 	# Sağ alt: detaylı minimap (20 Hz güncelleme - kasmayı önler)
 	if minimap.terrain_tex == null and world_node != null:
+		if "ARENA_HALF_SIZE" in world_node:
+			minimap.arena_half = float(world_node.ARENA_HALF_SIZE)
+		if "ALLY_SPAWNS" in world_node:
+			minimap.ally_spawns = world_node.ALLY_SPAWNS
+		if "ENEMY_SPAWNS" in world_node:
+			minimap.enemy_spawns = world_node.ENEMY_SPAWNS
 		if "minimap_terrain_tex" in world_node:
 			minimap.terrain_tex = world_node.minimap_terrain_tex
 		if "building_rects" in world_node:
@@ -884,9 +975,18 @@ func update_hud(
 
 	_minimap_tick += 1
 	if _minimap_tick % 3 == 0:
+		if world_node != null and "battle_manager" in world_node and world_node.battle_manager != null:
+			minimap.capture_zones = world_node.battle_manager.capture_zones
+			minimap.spawn_camp_alert = world_node.battle_manager.spawn_camp_alert
 		minimap.tank_pos = tank_pos
 		minimap.tank_yaw = tank_yaw
 		minimap.turret_world_yaw = turret_world_yaw
+
+		var allies_pos: Array[Vector3] = []
+		for a in get_tree().get_nodes_in_group("ally"):
+			if is_instance_valid(a) and not a.is_queued_for_deletion():
+				allies_pos.append(a.global_position)
+		minimap.ally_positions = allies_pos
 
 		var targets: Array[Vector3] = []
 		for t in get_tree().get_nodes_in_group("target"):

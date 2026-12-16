@@ -1,5 +1,7 @@
 extends RefCounted
 
+const VehicleData = preload("res://scripts/vehicle_data.gd")
+
 # Eski prosedürel tank yerel koordinatları (ölçek 1.3 = medium)
 const CREW_NAMES = ["Sürücü", "Silahçı", "Yükleyici", "Komutan", "Telsizci"]
 const CREW_POSITIONS = [
@@ -17,54 +19,7 @@ const AMMO_RACK_POSITIONS = [
 const ENGINE_POS = Vector3(0.0, 1.05, 2.35)
 const TRANS_POS = Vector3(0.0, 0.82, -2.85)
 
-# Gerçekçi zırh kalınlığı tabloları (mm) ve ön eğim açıları (derece)
-const ARMOR_SPECS = {
-	"light": { # M24 Chaffee
-		"hull_upper_front": 25.0,
-		"hull_upper_slope_deg": 60.0,
-		"hull_lower_front": 25.0,
-		"hull_lower_slope_deg": 45.0,
-		"hull_side": 25.0,
-		"hull_rear": 19.0,
-		"hull_roof": 13.0,
-		"hull_belly": 13.0,
-		"turret_front": 38.0,
-		"turret_side": 25.0,
-		"turret_rear": 25.0,
-		"turret_roof": 13.0,
-		"track": 22.0,
-	},
-	"medium": { # Panther Ausf. A
-		"hull_upper_front": 80.0,
-		"hull_upper_slope_deg": 55.0,
-		"hull_lower_front": 60.0,
-		"hull_lower_slope_deg": 55.0,
-		"hull_side": 40.0,
-		"hull_rear": 40.0,
-		"hull_roof": 16.0,
-		"hull_belly": 16.0,
-		"turret_front": 100.0,
-		"turret_side": 45.0,
-		"turret_rear": 45.0,
-		"turret_roof": 16.0,
-		"track": 30.0,
-	},
-	"heavy": { # Tiger II (Ausf. B)
-		"hull_upper_front": 150.0,
-		"hull_upper_slope_deg": 50.0,
-		"hull_lower_front": 100.0,
-		"hull_lower_slope_deg": 50.0,
-		"hull_side": 80.0,
-		"hull_rear": 80.0,
-		"hull_roof": 40.0,
-		"hull_belly": 25.0,
-		"turret_front": 185.0,
-		"turret_side": 80.0,
-		"turret_rear": 80.0,
-		"turret_roof": 40.0,
-		"track": 40.0,
-	},
-}
+const ARMOR_SPECS := VehicleData.ARMOR_SPECS
 
 static func _get_geometry_scale(tank_node: Node3D) -> float:
 	var tank_class: String = tank_node.get("tank_class") if "tank_class" in tank_node else "medium"
@@ -126,11 +81,11 @@ static func _get_armor_info(tank_node: Node3D, hit_pos: Vector3, hit_normal: Vec
 	var local_n = (tank_node.global_transform.basis.inverse() * hit_normal).normalized()
 
 	# Palet / tekerlek bölgesi
-	if abs(local_pos.x) > 1.75 and local_pos.y < 1.35:
+	if abs(local_pos.x) > 1.75 and local_pos.y < 1.15:
 		return {"mm": float(cfg["track"]), "min_slope_deg": 0.0}
 
 	# Taret bölgesi
-	if local_pos.y > 1.80:
+	if local_pos.y > 1.85:
 		var turret_node = _get_turret_node(tank_node)
 		var t_n = (turret_node.global_transform.basis.inverse() * hit_normal).normalized() if turret_node != null else local_n
 		var t_pos = turret_node.to_local(hit_pos) * 1.3 if turret_node != null else local_pos
@@ -203,7 +158,7 @@ static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dic
 	var damaged_mods: Array[String] = []
 
 	# Dış modül hasarları (Paletler ve Namlu)
-	if abs(local_hit.x) > 1.75 and local_hit.y < 1.35:
+	if abs(local_hit.x) > 1.75 and local_hit.y < 1.15:
 		if local_hit.x < 0 and modules.get("left_track", 1.0) > 0.19:
 			modules["left_track"] = max(0.0, modules["left_track"] - 0.85)
 			damaged_mods.append("Sol Palet")
@@ -261,6 +216,7 @@ static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dic
 
 	# Mühimmat rafları (Sol & Sağ ayrı)
 	var hit_ammo := false
+	var hit_ammo_sides: Array[bool] = [false, false]
 	for ai in range(AMMO_RACK_POSITIONS.size()):
 		var apos: Vector3 = AMMO_RACK_POSITIONS[ai]
 		var key = "ammo_left" if ai == 0 else "ammo_right"
@@ -273,6 +229,7 @@ static func apply_internal_spall(tank_node: Node3D, crew_hp: Array, modules: Dic
 			modules[key] = max(0.0, modules.get(key, 1.0) - (0.9 if direct_spall else 0.45))
 			if modules[key] < 0.20:
 				hit_ammo = true
+				hit_ammo_sides[ai] = true
 				damaged_mods.append("Mühimmat")
 
-	return {"knocked": knocked, "hit_ammo": hit_ammo, "damaged_mods": damaged_mods}
+	return {"knocked": knocked, "hit_ammo": hit_ammo, "hit_ammo_sides": hit_ammo_sides, "damaged_mods": damaged_mods}

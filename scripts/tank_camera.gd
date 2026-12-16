@@ -15,6 +15,7 @@ var smooth_yaw := 0.0
 var smooth_pitch := -0.14
 
 var is_zoomed := false
+var is_gunner_sight := false
 var zoom_blend := 0.0
 var shake_strength := 0.0
 var current_cam_dist := THIRD_PERSON_OFFSET.length()
@@ -43,12 +44,22 @@ func handle_mouse_motion(relative: Vector2):
 func add_shake(amount: float):
 	shake_strength = max(shake_strength, amount)
 
-func update(delta: float, tank_pos: Vector3, cupola_pos: Vector3, speed_ratio: float, world_3d: World3D, exclude_rid: RID) -> float:
+func update(delta: float, tank_pos: Vector3, cupola_pos: Vector3, speed_ratio: float, world_3d: World3D, exclude_rid: RID, gun_optic_pos := Vector3.ZERO, gun_optic_basis := Basis.IDENTITY, has_gun_optic := false) -> float:
 	if not initialized:
 		current_pivot = tank_pos + Vector3(0, 2.9, 0)
 		initialized = true
 
 	shake_strength = move_toward(shake_strength, 0.0, 1.4 * delta)
+
+	if is_gunner_sight and has_gunner_optic:
+		var shake_off := Vector3(randf_range(-shake_strength, shake_strength), randf_range(-shake_strength, shake_strength), 0.0) * 0.15
+		cam_yaw.global_position = gun_optic_pos + shake_off
+		cam_yaw.global_transform.basis = gun_optic_basis.orthonormalized()
+		cam_pitch.rotation = Vector3.ZERO
+		cam.position = Vector3.ZERO
+		var target_fov := 11.0 if is_zoomed else 18.0
+		cam.fov = lerpf(cam.fov, target_fov, clampf(16.0 * delta, 0.0, 1.0))
+		return 1.0
 
 	var target_zoom = 1.0 if is_zoomed else 0.0
 	zoom_blend = move_toward(zoom_blend, target_zoom, 5.5 * delta)

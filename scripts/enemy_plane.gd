@@ -30,9 +30,13 @@ var fire_timer := 0.0
 var is_dead := false
 var flight_speed := 118.0
 var strafe_pullup := false
+var last_attacker: Node = null
+var last_weapon_name := "20MM"
+var damagers: Array = []
 
 func _ready():
-	add_to_group("tank")
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	add_to_group("damageable")
 	add_to_group("aircraft")
 	add_to_group("enemy_aircraft")
 
@@ -103,14 +107,25 @@ func _physics_process(delta: float):
 	var forward_now = -global_transform.basis.z
 	var turn_sign = sign(forward_now.cross(direction).y)
 	var bank = clamp(forward_now.angle_to(direction) * turn_sign * 1.2, -0.55, 0.55)
-	var target_up = Vector3.UP.rotated(direction, -bank)
+	var ref_up := Vector3.RIGHT if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	var target_up = ref_up.rotated(direction, -bank)
 	var target_basis = Basis.looking_at(direction, target_up)
 	global_transform.basis = global_transform.basis.slerp(target_basis, clamp(delta * 0.72, 0.0, 1.0)).orthonormalized()
 	var forward = -global_transform.basis.z
 	flight_speed = move_toward(flight_speed, desired_speed, delta * 8.0)
 	velocity = velocity.move_toward(forward * flight_speed, delta * 16.0)
 	model.update_controls(0.0, 0.0, 0.0, 0.0, 0.0, flight_speed, delta)
+	var pre_slide_velocity := velocity
 	move_and_slide()
+	if get_slide_collision_count() > 0:
+		var max_impact := 0.0
+		for i in range(get_slide_collision_count()):
+			var normal_speed := absf(pre_slide_velocity.dot(get_slide_collision(i).get_normal()))
+			max_impact = maxf(max_impact, normal_speed)
+		if max_impact > 18.0:
+			_apply_damage({"penetration": 0.0, "explosive_kg": (max_impact - 15.0) * 0.5, "muzzle_speed": 1.0}, 1.0)
+			if is_dead:
+				return
 
 	if fire_timer > 0.0:
 		fire_timer -= delta
@@ -124,28 +139,35 @@ func _physics_process(delta: float):
 			shell.global_position = muzzle.global_position
 			shell.setup(self, mats, null, world, CANNON_SPEC, forward, true)
 
-func receive_mg_hit(_hit_pos: Vector3, _hit_normal: Vector3, _ray_dir: Vector3, spec: Dictionary, speed: float) -> bool:
-	_apply_damage(spec, speed)
+func receive_mg_hit(_hit_pos: Vector3, _hit_normal: Vector3, _ray_dir: Vector3, spec: Dictionary, speed: float, attacker: Node = null) -> bool:
+	_apply_damage(spec, speed, attacker)
 	return true
 
-func receive_projectile_hit(_hit_pos: Vector3, spec: Dictionary, speed: float):
-	_apply_damage(spec, speed)
+func receive_projectile_hit(_hit_pos: Vector3, spec: Dictionary, speed: float, attacker: Node = null):
+	_apply_damage(spec, speed, attacker)
 
-func receive_he_splash(hit_pos: Vector3, spec: Dictionary):
+func receive_he_splash(hit_pos: Vector3, spec: Dictionary, attacker: Node = null):
 	var blast_radius: float = spec.get("blast_radius", 0.0)
 	var distance = global_position.distance_to(hit_pos)
-	if blast_radius > 0.0 and distance < blast_radius and spec.get("explosive_kg", 0.0) >= 5.0:
-		_apply_damage(spec, spec.get("muzzle_speed", 0.0) * (1.0 - distance / blast_radius))
+	if blast_radius > 0.0 and distance < blast_radius and spec.get("explosive_kg", 0.0) > 0.0:
+		_apply_damage(spec, spec.get("muzzle_speed", 0.0) * (1.0 - distance / blast_radius), attacker)
 
-func _apply_damage(spec: Dictionary, speed: float):
+func _apply_damage(spec: Dictionary, speed: float, attacker: Node = null):
 	if is_dead:
 		return
+	if is_instance_valid(attacker):
+		last_attacker = attacker
+		if not damagers.has(attacker):
+			damagers.append(attacker)
+	last_weapon_name = str(spec.get("id", "20MM"))
 	var damage = max(8.0, spec.get("penetration", 0.0) * clamp(speed / max(spec.get("muzzle_speed", 1.0), 1.0), 0.25, 1.0) * 0.48 + spec.get("explosive_kg", 0.0) * 8.0)
 	health = max(0.0, health - damage)
 	if health <= 0.0:
 		is_dead = true
-		remove_from_group("tank")
+		remove_from_group("damageable")
 		remove_from_group("aircraft")
 		remove_from_group("enemy_aircraft")
+		if world != null and "battle_manager" in world and world.battle_manager != null:
+			world.battle_manager.record_kill(last_attacker, self, last_weapon_name, false, damagers)
 		TankVFX.spawn_explosion(self, mats, global_position + Vector3.UP, 1.8)
 		queue_free()

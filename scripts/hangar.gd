@@ -3,53 +3,13 @@ extends Node3D
 const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankModel = preload("res://scripts/tank_model.gd")
 const AircraftModel = preload("res://scripts/aircraft_model.gd")
+const VehicleData = preload("res://scripts/vehicle_data.gd")
 
 const TANK_HANGAR_POS := Vector3(0.0, 0.0, 0.0)
 const AIRFIELD_POS := Vector3(680.0, 50.0, -680.0)
 const TANK_SLOTS := [Vector3(-11.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(11.0, 0.0, 0.0)]
 
-const VEHICLES := {
-	"tank": [
-		{
-			"id": "light",
-			"name": "Hafif Tank (M24)",
-			"max_speed": "56 km/h",
-			"forward_speed": "56 km/h",
-			"reverse_speed": "24 km/h",
-			"reload": "1.6 sn",
-			"optics": "3.0x - 6.0x",
-		},
-		{
-			"id": "medium",
-			"name": "Orta Tank (Panther)",
-			"max_speed": "40 km/h",
-			"forward_speed": "40 km/h",
-			"reverse_speed": "18 km/h",
-			"reload": "2.0 sn",
-			"optics": "4.0x - 8.0x",
-		},
-		{
-			"id": "heavy",
-			"name": "Ağır Tank (Tiger II)",
-			"max_speed": "28 km/h",
-			"forward_speed": "28 km/h",
-			"reverse_speed": "12 km/h",
-			"reload": "2.8 sn",
-			"optics": "5.0x - 10.0x",
-		},
-	],
-	"plane": [
-		{
-			"id": "fighter",
-			"name": "Avcı Uçağı (F-86)",
-			"max_speed": "980 km/h",
-			"forward_speed": "980 km/h",
-			"reverse_speed": "-",
-			"reload": "0.10 sn (20mm)",
-			"optics": "Reflektör Nişangah",
-		},
-	],
-}
+const VEHICLES := VehicleData.VEHICLES
 
 var mats: GameMaterials
 var cam: Camera3D
@@ -193,7 +153,8 @@ func _spawn_all_tanks():
 		dummy.position = TANK_SLOTS[i]
 		tank_preview_holder.add_child(dummy)
 		var tm = TankModel.new()
-		tm.build(dummy, mats, false, VEHICLES["tank"][i]["id"], 4)
+		var t_item: Dictionary = VEHICLES["tank"][i]
+		tm.build(dummy, mats, false, t_item["id"], int(t_item.get("crew_count", 4)))
 
 func _spawn_trees_and_desert():
 	# Etrafa ağaçlar
@@ -234,6 +195,10 @@ func _spawn_plane_preview():
 	plane_preview_holder.add_child(plane)
 	var model = AircraftModel.new()
 	model.build(plane, mats)
+
+func _input(event):
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		dragging = false
 
 func _unhandled_input(event):
 	if event is InputEventMouseButton:
@@ -408,9 +373,9 @@ func _refresh_ui():
 	info_name_lbl.text = v["name"]
 	var vehicle_stats = "Maksimum Hız: %s\nİleri Hız: %s\nGeri Hız: %s\nYükleme Süresi: %s\nOptikler: %s" % [
 		v["max_speed"],
-		v["forward_speed"],
-		v["reverse_speed"],
-		v["reload"],
+		v["forward_speed_str"],
+		v["reverse_speed_str"],
+		v["reload_str"],
 		v["optics"],
 	]
 	var controls = (

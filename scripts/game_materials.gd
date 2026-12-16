@@ -20,6 +20,10 @@ var mat_target_mark: StandardMaterial3D
 var soft_particle_tex: GradientTexture2D
 var _particle_quad_cache: Dictionary = {}
 var _shader_material_cache: Dictionary = {}
+var _shell_visual_cache: Dictionary = {}
+var _mg_tracer_mesh: CylinderMesh
+var _mg_tracer_mat: StandardMaterial3D
+var _debris_box_mesh: BoxMesh
 var terrain_shader_material: ShaderMaterial
 var foliage_shader_material: ShaderMaterial
 
@@ -189,6 +193,78 @@ func make_particle_quad(size := 1.0, unshaded := false) -> QuadMesh:
 	q.material = mat
 	_particle_quad_cache[key] = q
 	return q
+
+func get_mg_tracer_mesh() -> CylinderMesh:
+	if _mg_tracer_mesh == null:
+		_mg_tracer_mesh = CylinderMesh.new()
+		_mg_tracer_mesh.top_radius = 0.025
+		_mg_tracer_mesh.bottom_radius = 0.045
+		_mg_tracer_mesh.height = 1.4
+		_mg_tracer_mesh.radial_segments = 6
+	return _mg_tracer_mesh
+
+func get_mg_tracer_mat() -> StandardMaterial3D:
+	if _mg_tracer_mat == null:
+		_mg_tracer_mat = make_mat(Color(1.0, 0.85, 0.3), 0.2, 0.0, Color(1.0, 0.72, 0.15), 3.5)
+	return _mg_tracer_mat
+
+func get_debris_box_mesh() -> BoxMesh:
+	if _debris_box_mesh == null:
+		_debris_box_mesh = BoxMesh.new()
+		_debris_box_mesh.size = Vector3(0.22, 0.22, 0.22)
+		_debris_box_mesh.material = mat_rock
+	return _debris_box_mesh
+
+func get_shell_visual(kind: String, tracer_color: Color) -> Dictionary:
+	var key := "%s|%s" % [kind, str(tracer_color)]
+	if _shell_visual_cache.has(key):
+		return _shell_visual_cache[key]
+
+	var body_col := Color(0.24, 0.27, 0.30)
+	if kind == "APHE":
+		body_col = Color(0.24, 0.28, 0.21)
+	elif kind == "HE":
+		body_col = Color(0.32, 0.37, 0.22)
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.11
+	body_mesh.bottom_radius = 0.11
+	body_mesh.height = 0.65
+	body_mesh.radial_segments = 10
+
+	var band_col := Color(0.75, 0.45, 0.2) if kind == "AP" else (Color(0.95, 0.8, 0.2) if kind == "APHE" else Color(0.88, 0.22, 0.15))
+	var band_mesh := CylinderMesh.new()
+	band_mesh.top_radius = 0.118
+	band_mesh.bottom_radius = 0.118
+	band_mesh.height = 0.09
+	band_mesh.radial_segments = 10
+
+	var nose_col := Color(0.75, 0.80, 0.85) if kind == "AP" else (Color(0.32, 0.36, 0.28) if kind == "APHE" else Color(0.95, 0.82, 0.22))
+	var nose_h := 0.42 if kind == "AP" else (0.36 if kind == "APHE" else 0.26)
+	var nose_mesh := CylinderMesh.new()
+	nose_mesh.top_radius = 0.015 if kind != "HE" else 0.045
+	nose_mesh.bottom_radius = 0.11
+	nose_mesh.height = nose_h
+	nose_mesh.radial_segments = 10
+
+	var tracer_mesh := CylinderMesh.new()
+	tracer_mesh.top_radius = 0.075
+	tracer_mesh.bottom_radius = 0.075
+	tracer_mesh.height = 0.55
+	tracer_mesh.radial_segments = 8
+
+	var data := {
+		"body_mesh": body_mesh,
+		"body_mat": make_mat(body_col, 0.35, 0.75),
+		"band_mesh": band_mesh,
+		"band_mat": make_mat(band_col, 0.4, 0.6),
+		"nose_mesh": nose_mesh,
+		"nose_mat": make_mat(nose_col, 0.3, 0.7),
+		"nose_h": nose_h,
+		"tracer_mesh": tracer_mesh,
+		"tracer_mat": make_mat(tracer_color, 0.2, 0.0, tracer_color, 3.8),
+	}
+	_shell_visual_cache[key] = data
+	return data
 
 static func make_box(size: Vector3, mat: Material) -> MeshInstance3D:
 	var m = MeshInstance3D.new()
