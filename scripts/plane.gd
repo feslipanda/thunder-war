@@ -110,8 +110,10 @@ var rearm_timer := 0.0
 var last_attacker: Node = null
 var last_weapon_name := "20mm"
 var damagers: Array = []
+var spawn_protection_timer := 0.0
 
 func _ready():
+	spawn_protection_timer = 10.0
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	add_to_group("damageable")
 	add_to_group("player")
@@ -304,6 +306,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float):
 	if is_dead:
 		return
+	spawn_protection_timer = maxf(0.0, spawn_protection_timer - delta)
 
 	var throttle_input = int(throttle_increase_pressed) - int(throttle_decrease_pressed)
 	throttle = clamp(throttle + throttle_input * 0.55 * delta, 0.0, 1.0)
@@ -618,7 +621,7 @@ func _receive_projectile_damage(spec: Dictionary, speed: float, attacker: Node =
 	_apply_damage(damage)
 
 func _apply_damage(damage: float):
-	if is_dead or damage <= 0.0:
+	if is_dead or damage <= 0.0 or spawn_protection_timer > 0.0:
 		return
 	health = max(0.0, health - damage)
 	_update_hud()
@@ -642,6 +645,7 @@ func _apply_damage(damage: float):
 func _respawn():
 	if not is_inside_tree():
 		return
+	spawn_protection_timer = 10.0
 	last_attacker = null
 	damagers.clear()
 	health = 100.0
