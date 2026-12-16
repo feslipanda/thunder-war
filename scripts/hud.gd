@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const GameMaterials = preload("res://scripts/game_materials.gd")
+const VehicleData = preload("res://scripts/vehicle_data.gd")
 const GAME_VERSION = "v0.1.1"
 
 func _get_health_color(hp: float) -> Color:
@@ -811,6 +812,8 @@ func _build_bottom_left_panel():
 	add_child(tank_diagram)
 
 func _build_bottom_center_ammo():
+	var tank_class := str(get_tree().root.get_meta("selected_tank_class", "medium"))
+	var shells: Array = VehicleData.SHELL_SETS.get(tank_class, VehicleData.SHELL_SETS["medium"])
 	var hbox = HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -822,7 +825,7 @@ func _build_bottom_center_ammo():
 	hbox.add_theme_constant_override("separation", 10)
 	add_child(hbox)
 
-	for i in range(3):
+	for i in range(shells.size()):
 		var slot = PanelContainer.new()
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.custom_minimum_size = Vector2(58, 58)
@@ -835,7 +838,8 @@ func _build_bottom_center_ammo():
 
 		var icon = ShellIconWidget.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.shell_kind = i
+		var shell_id := str(shells[i].get("id", "AP"))
+		icon.shell_kind = 1 if shell_id == "APHE" else (2 if shell_id == "HE" else 0)
 		icon.custom_minimum_size = Vector2(50, 50)
 		slot.add_child(icon)
 
