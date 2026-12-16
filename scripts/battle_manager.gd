@@ -99,6 +99,16 @@ func register_bot(bot: Node, team: String, tank_class: String):
 		"is_player": false,
 	}
 
+func register_enemy_plane(plane: Node):
+	_bot_counter += 1
+	var label := "D\u00fc\u015fman-%d" % _bot_counter
+	plane.set_meta("display_name", label)
+	_scoreboard_entries[str(plane.get_instance_id())] = {
+		"name": label, "team": "enemy", "vehicle": "F-86",
+		"kills": 0, "assists": 0, "caps": 0, "deaths": 0, "score": 0,
+		"is_player": false,
+	}
+
 func _build_capture_zones():
 	var defs := [
 		{"name": "A", "pos": Vector3(-580.0, 0.0, 0.0)},
@@ -483,6 +493,8 @@ func record_kill(attacker: Node, victim: Node, weapon_name: String, ammo_rack :=
 
 	if is_instance_valid(victim) and _scoreboard_entries.has(str(victim.get_instance_id())):
 		_scoreboard_entries[str(victim.get_instance_id())]["deaths"] += 1
+		if not victim.is_in_group("player"):
+			_scoreboard_entries.erase(str(victim.get_instance_id()))
 
 	for d_node in damagers:
 		if is_instance_valid(d_node) and d_node != attacker and d_node.is_in_group("player") and not victim_is_ally:

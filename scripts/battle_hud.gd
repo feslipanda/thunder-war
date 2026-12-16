@@ -623,15 +623,27 @@ func _build_scoreboard():
 	cols.add_theme_constant_override("separation", 24)
 	panel.add_child(cols)
 
+	var ally_scroll := ScrollContainer.new()
+	ally_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ally_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ally_scroll.custom_minimum_size = Vector2(0, 340)
+	ally_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(ally_scroll)
 	sb_ally_vbox = VBoxContainer.new()
 	sb_ally_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb_ally_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(sb_ally_vbox)
+	ally_scroll.add_child(sb_ally_vbox)
 
+	var enemy_scroll := ScrollContainer.new()
+	enemy_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	enemy_scroll.custom_minimum_size = Vector2(0, 340)
+	enemy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(enemy_scroll)
 	sb_enemy_vbox = VBoxContainer.new()
 	sb_enemy_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb_enemy_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(sb_enemy_vbox)
+	enemy_scroll.add_child(sb_enemy_vbox)
 
 func set_scoreboard_visible(vis: bool, rows: Array = []):
 	scoreboard_overlay.visible = vis

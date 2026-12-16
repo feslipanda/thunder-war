@@ -221,6 +221,8 @@ func spawn_enemy_planes(count: int):
 		plane.rotation.y = atan2(-tangent.x, -tangent.z)
 		add_child(plane)
 		plane.setup(mats, self, phase, orbit_radius, orbit_height)
+		if battle_manager != null:
+			battle_manager.register_enemy_plane(plane)
 
 func _can_place_world_object(pos: Vector2, radius: float) -> bool:
 	if abs(pos.x) + radius > ARENA_HALF_SIZE - 8.0 or abs(pos.y) + radius > ARENA_HALF_SIZE - 8.0:
