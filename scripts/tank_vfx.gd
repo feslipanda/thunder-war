@@ -226,6 +226,38 @@ static func spawn_explosion(owner_node: Node, mats: GameMaterials, pos: Vector3,
 	var parent = _get_fx_parent(owner_node)
 	if parent == null:
 		return
+	if blast_scale <= 0.4:
+		var small_light := _acquire_light(parent)
+		small_light.light_color = Color(1.0, 0.68, 0.28)
+		small_light.light_energy = 2.2
+		small_light.omni_range = 5.5
+		small_light.position = pos + Vector3(0, 0.35, 0)
+		var small_flash := _acquire_particles(parent, "small_hit", func(p: CPUParticles3D):
+			p.explosiveness = 1.0
+			p.direction = Vector3.UP
+			p.spread = 75.0
+			p.gravity = Vector3(0, 1.0, 0)
+			p.color_ramp = GameMaterials.make_grad(
+				[Color(1.0, 0.9, 0.55, 1.0), Color(1.0, 0.42, 0.08, 0.65), Color(0.25, 0.12, 0.06, 0.0)],
+				[0.0, 0.45, 1.0]
+			)
+			p.mesh = mats.make_particle_quad(0.55, true)
+		)
+		small_flash.amount = 4
+		small_flash.lifetime = 0.22
+		small_flash.initial_velocity_min = 1.0
+		small_flash.initial_velocity_max = 3.0
+		small_flash.scale_amount_min = 0.45
+		small_flash.scale_amount_max = 1.0
+		small_flash.position = pos
+		small_flash.emitting = true
+		parent.get_tree().create_timer(0.35).timeout.connect(func():
+			_release_particles("small_hit", small_flash)
+		)
+		var small_tween := parent.create_tween()
+		small_tween.tween_property(small_light, "light_energy", 0.0, 0.12)
+		small_tween.tween_callback(func(): _release_light(small_light))
+		return
 	var light := _acquire_light(parent)
 	light.light_color = Color(1.0, 0.55, 0.18)
 	light.light_energy = 7.0 * blast_scale
