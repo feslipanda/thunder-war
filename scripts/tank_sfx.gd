@@ -1,5 +1,7 @@
 extends Node
 
+const AMMO_EXPLOSION_STREAM = preload("res://assets/sfx/explosion.mp3")
+
 var idle_player: AudioStreamPlayer
 var drive_player: AudioStreamPlayer
 
@@ -47,7 +49,7 @@ func update_engine(_delta: float, _rpm: float, speed_mps: float, max_speed: floa
 			idle_player.play()
 
 static func play_ammo_explosion(owner_node: Node, pos: Vector3):
-	var exp_stream = load("res://assets/sfx/explosion.mp3")
+	var exp_stream = AMMO_EXPLOSION_STREAM
 	if exp_stream == null or not is_instance_valid(owner_node) or not owner_node.is_inside_tree():
 		return
 	var scene_root = owner_node.get_tree().current_scene
