@@ -263,6 +263,8 @@ func _update_capture_zones(delta: float):
 				var rate := (1.0 / 12.0) if prog > 0.0 else (1.0 / 18.0)
 				prog = maxf(-1.0, prog - rate * mult * delta)
 				active_cap = true
+			if enemy_count > 0 or not player_inside:
+				z["player_contrib"] = maxf(0.0, float(z["player_contrib"]) - delta / 14.0)
 		z["progress"] = prog
 
 		var prev_owner: int = int(z["owner"])
