@@ -665,6 +665,8 @@ func _apply_damage(damage: float):
 func _respawn():
 	if not is_inside_tree():
 		return
+	last_attacker = null
+	damagers.clear()
 	health = 100.0
 	airspeed = 0.0
 	throttle = 0.0
@@ -690,6 +692,7 @@ func _respawn():
 	flap_state_index = 1
 	flap_amount = 0.0
 	bomb_count = BOMB_COUNT_MAX
+	plane_hud.visible = true
 	global_position = WorldBuilder.AIRFIELD_SPAWN_POSITION
 	rotation = Vector3(0.0, PI, 0.0)
 	cam_direction = (-global_transform.basis.z).normalized()

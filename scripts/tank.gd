@@ -345,6 +345,8 @@ func _on_tank_destroyed(ammo_rack: bool):
 func _respawn():
 	if not is_inside_tree():
 		return
+	last_attacker = null
+	damagers.clear()
 	add_to_group("damageable")
 	crew_hp = VehicleData.make_crew_hp(tank_class)
 	_reset_modules()
@@ -360,3 +362,4 @@ func _respawn():
 	angular_vel = 0.0
 	velocity = Vector3.ZERO
 	is_dead = false
+	_init_spawn_protection()
