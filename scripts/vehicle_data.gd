@@ -134,7 +134,7 @@ const ARMOR_SPECS := {
 const SHELL_SETS := {
 	"light": [
 		{
-			"id": "AP",
+			"id": "APHE",
 			"full_name": "M61 (APCBC)",
 			"muzzle_speed": 618.0,
 			"gravity": 9.81,
@@ -148,7 +148,7 @@ const SHELL_SETS := {
 			"tracer_color": Color(0.75, 0.92, 1.0),
 		},
 		{
-			"id": "APHE",
+			"id": "AP",
 			"full_name": "M72 (AP)",
 			"muzzle_speed": 619.0,
 			"gravity": 9.81,
