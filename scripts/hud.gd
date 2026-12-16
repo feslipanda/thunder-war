@@ -275,7 +275,7 @@ class TankTopDownWidget extends Control:
 			draw_string(font, Vector2(6, ly), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, info_col)
 
 class MinimapWidget extends Control:
-	var arena_half := 700.0
+	var arena_half := 900.0
 	var terrain_tex: Texture2D = null
 	var building_rects: Array[Rect2] = []
 	var bunker_rects: Array[Rect2] = []
@@ -307,19 +307,22 @@ class MinimapWidget extends Control:
 		var line_col = Color(0.55, 0.53, 0.42, 0.55)
 		for off in [-100.0, 0.0, 100.0]:
 			var w = (22.0 if off == 0.0 else 15.0) / (arena_half * 2.0) * size.x
-			var p_ns = _to_map(off, -180.0)
-			var p_ns2 = _to_map(off, 180.0)
+			var p_ns = _to_map(off, -190.0)
+			var p_ns2 = _to_map(off, 190.0)
 			var r_ns = Rect2(p_ns.x - w * 0.5, p_ns.y, w, p_ns2.y - p_ns.y)
 			draw_rect(r_ns, street_col)
 			draw_rect(r_ns, curb_col, false, 1.0)
 			draw_line(Vector2(p_ns.x, p_ns.y), Vector2(p_ns2.x, p_ns2.y), line_col, 1.0)
 
-			var p_ew = _to_map(-180.0, off)
-			var p_ew2 = _to_map(180.0, off)
+			var p_ew = _to_map(-190.0, off)
+			var p_ew2 = _to_map(190.0, off)
 			var r_ew = Rect2(p_ew.x, p_ew.y - w * 0.5, p_ew2.x - p_ew.x, w)
 			draw_rect(r_ew, street_col)
 			draw_rect(r_ew, curb_col, false, 1.0)
 			draw_line(Vector2(p_ew.x, p_ew.y), Vector2(p_ew2.x, p_ew2.y), line_col, 1.0)
+		var square_tl := _to_map(-36.0, -36.0)
+		var square_br := _to_map(36.0, 36.0)
+		draw_rect(Rect2(square_tl, square_br - square_tl), street_col)
 
 		# 3. Binalar (gölgeli ve çatı detaylı)
 		for r in building_rects:
@@ -1004,6 +1007,9 @@ func update_hud(
 
 		var targets: Array[Vector3] = []
 		for t in get_tree().get_nodes_in_group("target"):
+			if is_instance_valid(t) and not t.is_queued_for_deletion():
+				targets.append(t.global_position)
+		for t in get_tree().get_nodes_in_group("enemy_aircraft"):
 			if is_instance_valid(t) and not t.is_queued_for_deletion():
 				targets.append(t.global_position)
 		minimap.target_positions = targets

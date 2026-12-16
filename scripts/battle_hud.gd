@@ -116,12 +116,15 @@ class TacticalMapWidget extends Control:
 		var street_col := Color(0.18, 0.19, 0.20, 0.95)
 		for off in [-100.0, 0.0, 100.0]:
 			var w := (22.0 if off == 0.0 else 15.0) / (arena_half * 2.0) * size.x
-			var p1 := _to_map(off, -180.0)
-			var p2 := _to_map(off, 180.0)
+			var p1 := _to_map(off, -190.0)
+			var p2 := _to_map(off, 190.0)
 			draw_rect(Rect2(p1.x - w * 0.5, p1.y, w, p2.y - p1.y), street_col)
-			var p3 := _to_map(-180.0, off)
-			var p4 := _to_map(180.0, off)
+			var p3 := _to_map(-190.0, off)
+			var p4 := _to_map(190.0, off)
 			draw_rect(Rect2(p3.x, p3.y - w * 0.5, p4.x - p3.x, w), street_col)
+		var square_tl := _to_map(-36.0, -36.0)
+		var square_br := _to_map(36.0, 36.0)
+		draw_rect(Rect2(square_tl, square_br - square_tl), street_col)
 
 		for r in building_rects:
 			var tl := _to_map(r.position.x, r.position.y)
