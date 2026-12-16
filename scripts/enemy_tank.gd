@@ -236,7 +236,10 @@ func _update_turret_and_fire(delta: float, sees_target: bool):
 		aim_point = global_position - transform.basis.z * 40.0 + Vector3(0, 1.6, 0)
 
 	var diff := _update_turret_aim(aim_point, turret_speed, 0.7, -8.0, 20.0, delta)
-	if sees_target and crew_hp[1] >= 0.20 and modules["turret_ring"] >= 0.20 and modules["barrel"] >= 0.20 and absf(diff) < deg_to_rad(5.5) and reload_timer <= 0.0:
+	var gun_target := model.turret.to_local(aim_point) - model.gun.position
+	var target_elev := clampf(atan2(gun_target.y, Vector2(gun_target.x, gun_target.z).length()), deg_to_rad(-8.0), deg_to_rad(20.0))
+	var elev_error := absf(target_elev - model.gun.rotation.x)
+	if sees_target and crew_hp[1] >= 0.20 and modules["turret_ring"] >= 0.20 and modules["barrel"] >= 0.20 and absf(diff) < deg_to_rad(5.5) and elev_error < deg_to_rad(4.0) and reload_timer <= 0.0:
 		_fire_at_target()
 
 func _fire_at_target():
