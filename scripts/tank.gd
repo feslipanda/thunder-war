@@ -211,7 +211,9 @@ func _physics_process(delta):
 			zoom_t,
 			world,
 			tank_cam.is_gunner_sight,
-			aim_dist_m
+			aim_dist_m,
+			weapon.get_current_spec(),
+			tank_cam.cam.fov
 		)
 
 func _update_track_physics(delta: float):

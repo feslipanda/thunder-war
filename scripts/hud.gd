@@ -88,6 +88,32 @@ class CrosshairWidget extends Control:
 	var pen_status := -1       # -1: normal, 0: kırmızı, 1: yeşil, 2: sarı
 	var gunner_sight := false
 	var range_m := -1
+	var shell_muzzle_speed := 935.0
+	var shell_gravity := 9.81
+	var shell_drag := 0.025
+	var cam_fov_deg := 52.0
+
+	# tank_shell.gd ile birebir aynı fizik entegrasyonuyla hedef mesafedeki düşüş açısını hesaplar.
+	func _compute_drop_angle_rad(target_dist_m: float) -> float:
+		var dt := 1.0 / float(Engine.physics_ticks_per_second)
+		var pos := Vector2.ZERO
+		var v := Vector2(maxf(shell_muzzle_speed, 50.0), 0.0)
+		var muzzle_ref := maxf(shell_muzzle_speed, 1.0)
+		var k_drag := shell_drag / muzzle_ref
+		var max_steps := int(5.0 / dt)
+		for _i in range(max_steps):
+			v.y -= shell_gravity * dt
+			var spd := v.length()
+			v -= v * clampf(k_drag * spd * dt, 0.0, 0.5)
+			pos += v * dt
+			if pos.x >= target_dist_m:
+				return atan2(-pos.y, maxf(pos.x, 1.0))
+		return atan2(-pos.y, maxf(pos.x, 1.0))
+
+	# Açıyı kameranın dikey FOV değerine göre piksele çevirir.
+	func _angle_to_px(angle_rad: float) -> float:
+		var half_tan := tan(deg_to_rad(clampf(cam_fov_deg, 5.0, 120.0)) * 0.5)
+		return (size.y * 0.5) * (tan(angle_rad) / maxf(half_tan, 0.001))
 
 	func _draw():
 		var c = size * 0.5
@@ -110,14 +136,26 @@ class CrosshairWidget extends Control:
 			draw_line(Vector2(0.0, c.y), Vector2(c.x - 12.0, c.y), ink, 1.4)
 			draw_line(Vector2(c.x + 12.0, c.y), Vector2(size.x, c.y), ink, 1.4)
 
-			# Dikey mesafe düşüş çentikleri (8, 12, 16, 20, 24, 28, 32, 36 yüz metre)
-			var drop_marks := [8, 12, 16, 20, 24, 28, 32, 36]
-			for idx in range(drop_marks.size()):
-				var val: int = drop_marks[idx]
-				var dy := float(idx + 1) * 34.0
-				var tick_w := 14.0 if idx % 2 == 0 else 9.0
-				draw_line(Vector2(c.x - tick_w, c.y + dy), Vector2(c.x + tick_w, c.y + dy), ink, 1.5)
-				draw_string(font, Vector2(c.x + tick_w + 6.0, c.y + dy + 4.0), str(val), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+			# Gerçek mermi fiziğiyle hesaplanmış dikey mesafe düşüş çentikleri (200..1600 m)
+			var drop_dists := [200, 400, 600, 800, 1000, 1200, 1600]
+			for idx in range(drop_dists.size()):
+				var d_m: int = drop_dists[idx]
+				var dy := _angle_to_px(_compute_drop_angle_rad(float(d_m)))
+				if dy < 14.0 or dy > size.y * 0.46:
+					continue
+				var tick_w := 16.0 if idx % 2 == 0 else 10.0
+				draw_line(Vector2(c.x - tick_w, c.y + dy), Vector2(c.x + tick_w, c.y + dy), ink, 1.6)
+				draw_string(font, Vector2(c.x + tick_w + 6.0, c.y + dy + 4.0), "%d" % (d_m / 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+
+			# Ölçülen hedef mesafesi için dinamik "namluyu buraya kaldırırsan vurur" göstergesi
+			if range_m > 0:
+				var aim_drop_px := _angle_to_px(_compute_drop_angle_rad(float(range_m)))
+				var aim_y := clampf(c.y + aim_drop_px, c.y + 4.0, size.y - 24.0)
+				var hold_col := Color(1.0, 0.86, 0.18, 0.96)
+				draw_line(Vector2(c.x - 28.0, aim_y), Vector2(c.x + 28.0, aim_y), Color(0.0, 0.0, 0.0, 0.85), 4.0)
+				draw_line(Vector2(c.x - 26.0, aim_y), Vector2(c.x + 26.0, aim_y), hold_col, 2.2)
+				draw_circle(Vector2(c.x, aim_y), 3.0, hold_col)
+				draw_string(font, Vector2(c.x + 34.0, aim_y + 4.0), "▲ %dm" % range_m, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, hold_col)
 
 			# Yatay önleme/sapma çentikleri (8, 16, 24, 32)
 			var lead_marks := [8, 16, 24, 32]
@@ -1025,7 +1063,9 @@ func update_hud(
 	zoom_t: float,
 	world_node: Node,
 	gunner_sight := false,
-	aim_dist_m := -1
+	aim_dist_m := -1,
+	shell_spec: Dictionary = {},
+	cam_fov_deg := 52.0
 ):
 	zoom_vignette.color.a = lerp(0.0, 0.42 if gunner_sight else 0.30, zoom_t)
 
@@ -1048,13 +1088,20 @@ func update_hud(
 
 	# Crosshair dolum halkası + zırh delme rengi + optik retikül
 	var new_prog = 1.0 if reload_timer <= 0.0 else clamp(1.0 - (reload_timer / max(reload_total, 0.001)), 0.0, 1.0)
-	if abs(new_prog - _last_reload_prog) > 0.004 or pen_status != _last_pen_status or crosshair.gunner_sight != gunner_sight or crosshair.range_m != aim_dist_m:
+	var new_spd := float(shell_spec.get("muzzle_speed", crosshair.shell_muzzle_speed))
+	var new_grav := float(shell_spec.get("gravity", crosshair.shell_gravity))
+	var new_drag := float(shell_spec.get("drag", crosshair.shell_drag))
+	if abs(new_prog - _last_reload_prog) > 0.004 or pen_status != _last_pen_status or crosshair.gunner_sight != gunner_sight or crosshair.range_m != aim_dist_m or absf(crosshair.cam_fov_deg - cam_fov_deg) > 0.25 or absf(crosshair.shell_muzzle_speed - new_spd) > 1.0:
 		_last_reload_prog = new_prog
 		_last_pen_status = pen_status
 		crosshair.reload_progress = new_prog
 		crosshair.pen_status = pen_status
 		crosshair.gunner_sight = gunner_sight
 		crosshair.range_m = aim_dist_m
+		crosshair.shell_muzzle_speed = new_spd
+		crosshair.shell_gravity = new_grav
+		crosshair.shell_drag = new_drag
+		crosshair.cam_fov_deg = cam_fov_deg
 		crosshair.queue_redraw()
 
 	# Sol alt: büyük dairesel tank diyagramı + modüller + hız/RPM/vites

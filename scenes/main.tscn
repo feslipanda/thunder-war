@@ -33,7 +33,7 @@ glow_bloom = 0.15
 fog_enabled = true
 fog_light_color = Color(0.72, 0.78, 0.84, 1)
 fog_density = 0.0012
-fog_aerial_perspective = 0.65
+fog_aerial_perspective = 0.0
 adjustment_enabled = true
 adjustment_contrast = 1.12
 adjustment_saturation = 1.02
@@ -49,7 +49,7 @@ light_color = Color(1, 0.94, 0.82, 1)
 light_energy = 2.0
 shadow_enabled = true
 shadow_bias = 0.03
-directional_shadow_mode = 1
+directional_shadow_mode = 0
 directional_shadow_max_distance = 105.0
 
 [node name="World" type="Node3D" parent="." unique_id=101010101]

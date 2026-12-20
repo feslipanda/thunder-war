@@ -35,7 +35,7 @@ var _snow_track_pool: Array[MeshInstance3D] = []
 var _slide_velocity := Vector3.ZERO
 static var _snow_track_mesh: BoxMesh = null
 static var _snow_track_mat: StandardMaterial3D = null
-const MAX_SNOW_TRACKS := 160
+const MAX_SNOW_TRACKS := 40
 
 # Derinlemesine hasar sistemi: yangın/FPE, mürettebat koltuk değişimi, duman bombası
 const FIRE_EXTINGUISH_DURATION := 1.5
@@ -209,6 +209,9 @@ func _update_snow_tracks(delta: float) -> void:
 		var boost := 1.0 + clampf(absf(current_speed) / 14.0, 0.0, 0.6)
 		model.dust_left.speed_scale = boost if turning >= 0.0 else 1.0
 		model.dust_right.speed_scale = boost
+	# Performans için ayrı palet izi düğümlerini sadece oyuncu tankında üret.
+	if not is_in_group("player"):
+		return
 	_snow_track_accum += absf(current_speed) * delta
 	if _snow_track_accum < 2.2:
 		return
