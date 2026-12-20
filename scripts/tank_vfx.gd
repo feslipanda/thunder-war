@@ -1,6 +1,6 @@
+class_name TankVFX
 extends RefCounted
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
 
 static func make_dust_emitter(mats: GameMaterials) -> CPUParticles3D:
 	var p = CPUParticles3D.new()
@@ -352,3 +352,76 @@ static func spawn_explosion(owner_node: Node, mats: GameMaterials, pos: Vector3,
 	var tw = parent.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.35)
 	tw.tween_callback(func(): _release_light(light))
+
+static func make_fire_emitter(mats: GameMaterials) -> CPUParticles3D:
+	var p = CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = 20
+	p.lifetime = 0.85
+	p.emitting = true
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 22.0
+	p.gravity = Vector3(0, 3.2, 0)
+	p.initial_velocity_min = 1.4
+	p.initial_velocity_max = 3.2
+	p.scale_amount_min = 0.75
+	p.scale_amount_max = 1.85
+	p.scale_amount_curve = GameMaterials.make_curve([Vector2(0.0, 0.55), Vector2(0.45, 1.25), Vector2(1.0, 0.25)])
+	p.color_ramp = GameMaterials.make_grad(
+		[Color(1.0, 0.92, 0.35, 0.9), Color(1.0, 0.38, 0.06, 0.75), Color(0.18, 0.14, 0.12, 0.45), Color(0.1, 0.1, 0.1, 0.0)],
+		[0.0, 0.3, 0.7, 1.0]
+	)
+	p.mesh = mats.make_particle_quad(1.35, true)
+	return p
+
+static func spawn_smoke_screen(owner_node: Node, mats: GameMaterials, origin: Vector3, forward_dir: Vector3):
+	var fx_parent := _get_fx_parent(owner_node)
+	if fx_parent == null or mats == null:
+		return
+	var right := forward_dir.cross(Vector3.UP).normalized()
+	if right.length_squared() < 0.001:
+		right = Vector3.RIGHT
+	# AI görüş hattını engelleyen görünmez duman bölgesi düğümü
+	var smoke_marker := Node3D.new()
+	smoke_marker.position = origin + forward_dir * 7.5 + Vector3.UP * 1.5
+	smoke_marker.add_to_group("smoke_cloud")
+	smoke_marker.set_meta("smoke_radius", 11.0)
+	fx_parent.add_child(smoke_marker)
+	var sm_tree := fx_parent.get_tree()
+	if sm_tree != null:
+		sm_tree.create_timer(12.5).timeout.connect(func():
+			if is_instance_valid(smoke_marker):
+				smoke_marker.queue_free()
+		)
+	for side in [-1.0, 1.0]:
+		var p := CPUParticles3D.new()
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.amount = 24
+		p.lifetime = 12.0
+		p.one_shot = true
+		p.explosiveness = 0.85
+		p.local_coords = false
+		p.direction = (forward_dir * 0.85 + right * side * 0.45 + Vector3.UP * 0.32).normalized()
+		p.spread = 34.0
+		p.gravity = Vector3(0, 0.18, 0)
+		p.initial_velocity_min = 4.0
+		p.initial_velocity_max = 10.5
+		p.damping_min = 2.6
+		p.damping_max = 4.0
+		p.scale_amount_min = 2.8
+		p.scale_amount_max = 5.4
+		p.scale_amount_curve = GameMaterials.make_curve([Vector2(0.0, 0.35), Vector2(0.25, 1.15), Vector2(1.0, 1.45)])
+		p.color_ramp = GameMaterials.make_grad(
+			[Color(0.82, 0.84, 0.86, 0.0), Color(0.82, 0.84, 0.86, 0.78), Color(0.76, 0.78, 0.80, 0.62), Color(0.72, 0.74, 0.76, 0.0)],
+			[0.0, 0.12, 0.75, 1.0]
+		)
+		p.mesh = mats.make_particle_quad(3.2, true)
+		p.position = origin + right * side * 1.4 + Vector3.UP * 0.8
+		fx_parent.add_child(p)
+		p.emitting = true
+		var tree := fx_parent.get_tree()
+		if tree != null:
+			tree.create_timer(13.0).timeout.connect(func():
+				if is_instance_valid(p):
+					p.queue_free()
+			)

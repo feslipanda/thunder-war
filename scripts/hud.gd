@@ -1,29 +1,11 @@
-extends CanvasLayer
+extends "res://scripts/hud_layout_base.gd"
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
-const VehicleData = preload("res://scripts/vehicle_data.gd")
-const GAME_VERSION = "v0.1.1"
-
-func _get_health_color(hp: float) -> Color:
-	if hp >= 0.99:
-		return Color(0.62, 0.68, 0.72)
-	elif hp >= 0.55:
-		return Color(0.95, 0.82, 0.16)
-	elif hp >= 0.20:
-		return Color(0.92, 0.22, 0.16)
-	return Color(0.22, 0.04, 0.04)
 
 var zoom_vignette: ColorRect
 var crosshair: CrosshairWidget
 var tank_diagram: TankTopDownWidget
 var drive_label: Label
 var minimap: MinimapWidget
-var fps_label: Label
-var repair_bar: ProgressBar
-var repair_label: Label
-var damage_indicator_timer := 0.0
-var damage_indicator_angle := 0.0
-var damage_indicator: Control
 var hitcam_panel: PanelContainer
 var hitcam_viewport: SubViewport
 var hitcam_title: Label
@@ -50,6 +32,50 @@ var hitcam_pen := false
 var hitcam_ric := false
 var hitcam_ammo_hit := false
 var shell_borders: Array[StyleBoxFlat] = []
+var shell_count_labels: Array[Label] = []
+var action_borders: Dictionary = {}
+var action_badges: Dictionary = {}
+var action_counts: Dictionary = {}
+var main_ammo_bar: ProgressBar
+var main_ammo_label: Label
+var mg_ammo_bar: ProgressBar
+var mg_ammo_label: Label
+var crew_swap_label: Label
+
+class ActionIconWidget extends Control:
+	var kind := "repair" # repair, fpe, smoke, xray
+	var active := false
+	var alert := false
+	func _draw():
+		var c := size * 0.5
+		var col := Color(1.0, 0.35, 0.25, 1.0) if alert else (Color(0.95, 0.85, 0.32, 1.0) if active else Color(0.86, 0.88, 0.86, 0.92))
+		if kind == "repair":
+			# Çekiç / anahtar simgesi
+			draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), col, 4.0, true)
+			draw_rect(Rect2(c + Vector2(0, -14), Vector2(12, 8)), col, true)
+			draw_arc(c + Vector2(-11, 11), 4.5, 0.0, TAU, 16, col, 2.2, true)
+		elif kind == "fpe":
+			# Yangın söndürücü tüpü
+			draw_rect(Rect2(c + Vector2(-7, -6), Vector2(14, 22)), col, true)
+			draw_rect(Rect2(c + Vector2(-4, -12), Vector2(8, 6)), col, true)
+			draw_line(c + Vector2(-4, -13), c + Vector2(8, -16), col, 2.4, true)
+			draw_line(c + Vector2(4, -9), c + Vector2(13, -10), col, 2.0, true)
+		elif kind == "smoke":
+			# Duman bombası ve bulutlar
+			draw_circle(c + Vector2(-9, 2), 6.5, Color(col.r, col.g, col.b, 0.45))
+			draw_circle(c + Vector2(9, 2), 6.5, Color(col.r, col.g, col.b, 0.45))
+			draw_circle(c + Vector2(0, -4), 7.5, Color(col.r, col.g, col.b, 0.40))
+			draw_rect(Rect2(c + Vector2(-5, -4), Vector2(10, 18)), col, true)
+			draw_rect(Rect2(c + Vector2(-3, -9), Vector2(6, 5)), col, true)
+		elif kind == "xray":
+			# Tank X-Ray kesit simgesi
+			draw_rect(Rect2(c + Vector2(-14, 1), Vector2(28, 10)), col, false, 2.0)
+			draw_rect(Rect2(c + Vector2(-7, -8), Vector2(14, 9)), col, false, 2.0)
+			draw_line(c + Vector2(7, -4), c + Vector2(16, -4), col, 2.4, true)
+			var dot_col := Color(0.32, 0.92, 0.42, 1.0) if active else col
+			draw_circle(c + Vector2(-4, 6), 2.5, dot_col)
+			draw_circle(c + Vector2(5, 6), 2.5, dot_col)
+			draw_circle(c + Vector2(0, -4), 2.2, dot_col)
 var _last_reload_prog := -1.0
 var _last_pen_status := -99
 var _last_hull_a := -999.0
@@ -268,7 +294,7 @@ class TankTopDownWidget extends Control:
 
 		var info_col = Color(0.94, 0.96, 0.92)
 		var sh_col = Color(0, 0, 0, 0.85)
-		var lines = ["GEAR %s" % gear_str, "RPM %d" % rpm, "SPD %d km/h" % speed_kmh]
+		var lines = ["%s %s" % [tr("UI_DRIVE_GEAR"), gear_str], "RPM %d" % rpm, "%s %d km/h" % [tr("UI_DRIVE_SPEED"), speed_kmh]]
 		for li in range(3):
 			var ly = size.y - 46 + li * 20
 			draw_string(font, Vector2(7, ly + 1), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, sh_col)
@@ -277,6 +303,8 @@ class TankTopDownWidget extends Control:
 class MinimapWidget extends Control:
 	var arena_half := 900.0
 	var terrain_tex: Texture2D = null
+	var road_paths: Array = []
+	var rail_paths: Array = []
 	var building_rects: Array[Rect2] = []
 	var bunker_rects: Array[Rect2] = []
 	var tank_pos := Vector3.ZERO
@@ -301,28 +329,21 @@ class MinimapWidget extends Control:
 		else:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.22, 0.13, 0.92))
 
-		# 2. Şehir caddeleri + orta şerit çizgileri
-		var street_col = Color(0.17, 0.18, 0.19, 0.95)
-		var curb_col = Color(0.32, 0.33, 0.32, 0.85)
-		var line_col = Color(0.55, 0.53, 0.42, 0.55)
-		for off in [-100.0, 0.0, 100.0]:
-			var w = (22.0 if off == 0.0 else 15.0) / (arena_half * 2.0) * size.x
-			var p_ns = _to_map(off, -190.0)
-			var p_ns2 = _to_map(off, 190.0)
-			var r_ns = Rect2(p_ns.x - w * 0.5, p_ns.y, w, p_ns2.y - p_ns.y)
-			draw_rect(r_ns, street_col)
-			draw_rect(r_ns, curb_col, false, 1.0)
-			draw_line(Vector2(p_ns.x, p_ns.y), Vector2(p_ns2.x, p_ns2.y), line_col, 1.0)
-
-			var p_ew = _to_map(-190.0, off)
-			var p_ew2 = _to_map(190.0, off)
-			var r_ew = Rect2(p_ew.x, p_ew.y - w * 0.5, p_ew2.x - p_ew.x, w)
-			draw_rect(r_ew, street_col)
-			draw_rect(r_ew, curb_col, false, 1.0)
-			draw_line(Vector2(p_ew.x, p_ew.y), Vector2(p_ew2.x, p_ew2.y), line_col, 1.0)
-		var square_tl := _to_map(-36.0, -36.0)
-		var square_br := _to_map(36.0, 36.0)
-		draw_rect(Rect2(square_tl, square_br - square_tl), street_col)
+		# Draw the same paths used by the world geometry.
+		for path: PackedVector2Array in road_paths:
+			var points := PackedVector2Array()
+			for p in path:
+				points.append(_to_map(p.x, p.y))
+			if points.size() >= 2:
+				draw_polyline(points, Color(0.25, 0.24, 0.20), maxf(1.5, 15.0 / (arena_half * 2.0) * size.x), true)
+				draw_polyline(points, Color(0.57, 0.51, 0.36), maxf(1.0, 11.0 / (arena_half * 2.0) * size.x), true)
+		for path: PackedVector2Array in rail_paths:
+			var points := PackedVector2Array()
+			for p in path:
+				points.append(_to_map(p.x, p.y))
+			if points.size() >= 2:
+				draw_polyline(points, Color(0.22, 0.23, 0.22), maxf(1.5, 7.0 / (arena_half * 2.0) * size.x), true)
+				draw_polyline(points, Color(0.47, 0.46, 0.41), 1.0, true)
 
 		# 3. Binalar (gölgeli ve çatı detaylı)
 		for r in building_rects:
@@ -405,53 +426,6 @@ func _ready():
 	_build_corner_micro_labels()
 	_build_status_overlays()
 	_build_top_right_hitcam()
-
-func _build_status_overlays():
-	damage_indicator = Control.new()
-	damage_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	damage_indicator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	damage_indicator.visible = false
-	damage_indicator.draw.connect(func():
-		var c = damage_indicator.size * 0.5
-		var a = damage_indicator_angle - PI * 0.5
-		var alpha = clamp(damage_indicator_timer / 1.2, 0.0, 1.0)
-		damage_indicator.draw_arc(c, 120.0, a - 0.35, a + 0.35, 18, Color(1.0, 0.18, 0.12, alpha * 0.85), 8.0, true)
-	)
-	add_child(damage_indicator)
-
-	repair_label = Label.new()
-	repair_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	repair_label.set_anchors_preset(Control.PRESET_CENTER)
-	repair_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	repair_label.offset_top = 80
-	repair_label.offset_bottom = 104
-	repair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	repair_label.add_theme_font_size_override("font_size", 16)
-	repair_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.32))
-	repair_label.visible = false
-	add_child(repair_label)
-
-	repair_bar = ProgressBar.new()
-	repair_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	repair_bar.set_anchors_preset(Control.PRESET_CENTER)
-	repair_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	repair_bar.offset_left = -100
-	repair_bar.offset_right = 100
-	repair_bar.offset_top = 106
-	repair_bar.offset_bottom = 122
-	repair_bar.max_value = 1.0
-	repair_bar.show_percentage = false
-	repair_bar.visible = false
-	add_child(repair_bar)
-
-func show_damage_indicator(hit_pos: Vector3, player_pos: Vector3, player_yaw: float):
-	var rel = hit_pos - player_pos
-	var world_angle = atan2(-rel.x, -rel.z)
-	damage_indicator_angle = wrapf(player_yaw - world_angle, -PI, PI)
-	damage_indicator_timer = 1.2
-	if is_instance_valid(damage_indicator):
-		damage_indicator.visible = true
-		damage_indicator.queue_redraw()
 
 func _build_top_right_hitcam():
 	hitcam_panel = PanelContainer.new()
@@ -824,40 +798,204 @@ func _build_bottom_left_panel():
 	tank_diagram.offset_bottom = -84
 	add_child(tank_diagram)
 
+func _make_key_badge(key_text: String) -> PanelContainer:
+	var badge = PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.custom_minimum_size = Vector2(56, 17)
+	var bsb = StyleBoxFlat.new()
+	bsb.bg_color = Color(0.08, 0.10, 0.11, 0.78)
+	bsb.set_corner_radius_all(2)
+	badge.add_theme_stylebox_override("panel", bsb)
+	var lbl = Label.new()
+	lbl.text = key_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.95, 0.92))
+	badge.add_child(lbl)
+	return badge
+
+func _make_action_slot_style() -> StyleBoxFlat:
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.09, 0.80)
+	sb.border_color = Color(0.34, 0.38, 0.36, 0.72)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(3)
+	return sb
+
+func _make_slot_count_label() -> Label:
+	var lbl = Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	lbl.offset_left = -46
+	lbl.offset_right = -4
+	lbl.offset_top = -18
+	lbl.offset_bottom = -2
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.95, 0.96, 0.94, 0.95))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	return lbl
+
+func _make_top_ammo_bar(label_text: String) -> Dictionary:
+	var panel = PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.custom_minimum_size = Vector2(148, 20)
+	var psb = StyleBoxFlat.new()
+	psb.bg_color = Color(0.06, 0.08, 0.09, 0.76)
+	psb.set_corner_radius_all(2)
+	psb.content_margin_left = 6
+	psb.content_margin_right = 6
+	panel.add_theme_stylebox_override("panel", psb)
+	var row = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	panel.add_child(row)
+	var lbl = Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(46, 0)
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", Color(0.90, 0.92, 0.90, 0.95))
+	row.add_child(lbl)
+	var bar = ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(80, 7)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.max_value = 1.0
+	bar.value = 1.0
+	bar.show_percentage = false
+	var bg = StyleBoxFlat.new()
+	bg.bg_color = Color(0.20, 0.22, 0.22, 0.85)
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = Color(0.92, 0.94, 0.92, 0.95)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+	return {"panel": panel, "bar": bar, "label": lbl}
+
 func _build_bottom_center_ammo():
 	var tank_class := str(get_tree().root.get_meta("selected_tank_class", "medium"))
 	var shells: Array = VehicleData.SHELL_SETS.get(tank_class, VehicleData.SHELL_SETS["medium"])
+
+	var root_v = VBoxContainer.new()
+	root_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_v.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	root_v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	root_v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root_v.offset_top = -126
+	root_v.offset_bottom = -20
+	root_v.alignment = BoxContainer.ALIGNMENT_END
+	root_v.add_theme_constant_override("separation", 5)
+	add_child(root_v)
+
+	# Mürettebat koltuk değişimi bildirimi (aktifken görünür)
+	crew_swap_label = Label.new()
+	crew_swap_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crew_swap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crew_swap_label.add_theme_font_size_override("font_size", 12)
+	crew_swap_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.30))
+	crew_swap_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	crew_swap_label.add_theme_constant_override("outline_size", 3)
+	crew_swap_label.visible = false
+	root_v.add_child(crew_swap_label)
+
+	# Üstteki ikili mühimmat barları (Ana top + MG)
+	var ammo_row = HBoxContainer.new()
+	ammo_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ammo_row.add_theme_constant_override("separation", 6)
+	root_v.add_child(ammo_row)
+	var top_info = _make_top_ammo_bar("TOP 60")
+	main_ammo_bar = top_info["bar"]
+	main_ammo_label = top_info["label"]
+	ammo_row.add_child(top_info["panel"])
+	var mg_info = _make_top_ammo_bar("MG 1000")
+	mg_ammo_bar = mg_info["bar"]
+	mg_ammo_label = mg_info["label"]
+	ammo_row.add_child(mg_info["panel"])
+
+	# Alt aksiyon çubuğu (sadece projede bulunan özellikler: 1/2/3 Mermi, R Tamir, 6 FPE, G Duman, O X-Ray)
 	var hbox = HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hbox.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hbox.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hbox.offset_top = -150
-	hbox.offset_bottom = -92
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 10)
-	add_child(hbox)
+	hbox.add_theme_constant_override("separation", 4)
+	root_v.add_child(hbox)
 
 	for i in range(shells.size()):
+		var col = VBoxContainer.new()
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 2)
+		col.add_child(_make_key_badge(str(i + 1)))
+
 		var slot = PanelContainer.new()
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.custom_minimum_size = Vector2(58, 58)
-		var sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.07, 0.09, 0.07, 0.80)
-		sb.border_color = Color(0.32, 0.36, 0.32, 0.75)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(5)
+		slot.custom_minimum_size = Vector2(56, 56)
+		var sb = _make_action_slot_style()
 		slot.add_theme_stylebox_override("panel", sb)
+
+		var inner = Control.new()
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.custom_minimum_size = Vector2(52, 52)
+		slot.add_child(inner)
 
 		var icon = ShellIconWidget.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var shell_id := str(shells[i].get("id", "AP"))
 		icon.shell_kind = 1 if shell_id == "APHE" else (2 if shell_id == "HE" else 0)
-		icon.custom_minimum_size = Vector2(50, 50)
-		slot.add_child(icon)
+		inner.add_child(icon)
 
-		hbox.add_child(slot)
+		var count_lbl = _make_slot_count_label()
+		count_lbl.text = shell_id
+		inner.add_child(count_lbl)
+		shell_count_labels.append(count_lbl)
+
+		col.add_child(slot)
+		hbox.add_child(col)
 		shell_borders.append(sb)
+
+	var actions := [
+		{"id": "repair", "key": "R", "init": ""},
+		{"id": "fpe", "key": "6", "init": "2"},
+		{"id": "smoke", "key": "G", "init": "2"},
+		{"id": "xray", "key": "O", "init": ""},
+	]
+	for act in actions:
+		var a_id: String = act["id"]
+		var col = VBoxContainer.new()
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 2)
+		col.add_child(_make_key_badge(act["key"]))
+
+		var slot = PanelContainer.new()
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.custom_minimum_size = Vector2(56, 56)
+		var sb = _make_action_slot_style()
+		slot.add_theme_stylebox_override("panel", sb)
+
+		var inner = Control.new()
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.custom_minimum_size = Vector2(52, 52)
+		slot.add_child(inner)
+
+		var icon = ActionIconWidget.new()
+		icon.kind = a_id
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.add_child(icon)
+
+		var count_lbl = _make_slot_count_label()
+		count_lbl.text = act["init"]
+		inner.add_child(count_lbl)
+
+		col.add_child(slot)
+		hbox.add_child(col)
+		action_borders[a_id] = sb
+		action_badges[a_id] = icon
+		action_counts[a_id] = count_lbl
 
 func _build_bottom_right_minimap():
 	minimap = MinimapWidget.new()
@@ -870,34 +1008,6 @@ func _build_bottom_right_minimap():
 	minimap.offset_top = -387
 	minimap.offset_bottom = -92
 	add_child(minimap)
-
-func _build_corner_micro_labels():
-	fps_label = Label.new()
-	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fps_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	fps_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	fps_label.offset_left = 18
-	fps_label.offset_right = 140
-	fps_label.offset_top = -76
-	fps_label.offset_bottom = -56
-	fps_label.add_theme_font_size_override("font_size", 12)
-	fps_label.add_theme_color_override("font_color", Color(0.68, 0.70, 0.68, 0.85))
-	add_child(fps_label)
-
-	var ver_label = Label.new()
-	ver_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ver_label.text = GAME_VERSION
-	ver_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ver_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ver_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	ver_label.offset_left = -140
-	ver_label.offset_right = -18
-	ver_label.offset_top = -82
-	ver_label.offset_bottom = -62
-	ver_label.add_theme_font_size_override("font_size", 12)
-	ver_label.add_theme_color_override("font_color", Color(0.68, 0.70, 0.68, 0.85))
-	add_child(ver_label)
 
 func update_hud(
 	reload_timer: float,
@@ -963,17 +1073,80 @@ func update_hud(
 		tank_diagram.gear_str = gear_str
 		tank_diagram.queue_redraw()
 
-	# Alt orta: 3 sade mermi kutusu
+	# Alt orta: War Thunder tarzı aksiyon çubuğu ve ikili mühimmat barları
 	for i in range(shell_borders.size()):
 		var sb = shell_borders[i]
 		if i == shell_idx:
-			sb.border_color = Color(0.95, 0.82, 0.30)
+			sb.border_color = Color(0.96, 0.84, 0.30)
 			sb.set_border_width_all(2)
-			sb.bg_color = Color(0.14, 0.18, 0.12, 0.90)
+			sb.bg_color = Color(0.16, 0.20, 0.14, 0.92)
 		else:
-			sb.border_color = Color(0.30, 0.34, 0.30, 0.70)
+			sb.border_color = Color(0.32, 0.36, 0.34, 0.72)
 			sb.set_border_width_all(1)
-			sb.bg_color = Color(0.06, 0.08, 0.06, 0.75)
+			sb.bg_color = Color(0.06, 0.08, 0.08, 0.78)
+
+	if is_instance_valid(player_node):
+		if "weapon" in player_node and player_node.weapon != null and main_ammo_bar != null:
+			var a_left: int = int(player_node.weapon.ammo_left)
+			var a_max: int = max(int(player_node.weapon.ammo_max), 1)
+			main_ammo_bar.value = float(a_left) / float(a_max)
+			main_ammo_label.text = "TOP %d" % a_left
+			var mg_left: int = int(player_node.weapon.mg_ammo_left)
+			mg_ammo_bar.value = float(mg_left) / 1000.0
+			mg_ammo_label.text = "MG %d" % mg_left
+		if crew_swap_label != null:
+			var swap_t: float = float(player_node.get("crew_replace_timer")) if "crew_replace_timer" in player_node else 0.0
+			var swap_tgt: int = int(player_node.get("crew_replace_target")) if "crew_replace_target" in player_node else -1
+			if swap_tgt != -1 and swap_t > 0.0:
+				var seat_name := "Silahçı" if swap_tgt == 1 else "Sürücü"
+				crew_swap_label.text = "%s koltuk değişimi: %.1f sn" % [seat_name, swap_t]
+				crew_swap_label.visible = true
+			else:
+				crew_swap_label.visible = false
+		if action_borders.has("repair"):
+			var r_on := bool(player_node.get("is_repairing")) if "is_repairing" in player_node else false
+			var r_sb: StyleBoxFlat = action_borders["repair"]
+			var r_ic: ActionIconWidget = action_badges["repair"]
+			var r_lbl: Label = action_counts["repair"]
+			r_sb.border_color = Color(0.96, 0.84, 0.30) if r_on else Color(0.32, 0.36, 0.34, 0.72)
+			r_sb.set_border_width_all(2 if r_on else 1)
+			r_lbl.text = "%.1fs" % maxf(float(player_node.get("repair_timer")), 0.0) if r_on else ""
+			if r_ic.active != r_on:
+				r_ic.active = r_on
+				r_ic.queue_redraw()
+		if action_borders.has("fpe"):
+			var on_fire := bool(player_node.get("is_on_fire")) if "is_on_fire" in player_node else false
+			var f_chg: int = int(player_node.get("fire_extinguisher_charges")) if "fire_extinguisher_charges" in player_node else 0
+			var f_tim: float = float(player_node.get("fire_extinguish_timer")) if "fire_extinguish_timer" in player_node else 0.0
+			var f_sb: StyleBoxFlat = action_borders["fpe"]
+			var f_ic: ActionIconWidget = action_badges["fpe"]
+			var f_lbl: Label = action_counts["fpe"]
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+			f_sb.border_color = Color(1.0, 0.25, 0.18, 0.55 + 0.45 * pulse) if on_fire else Color(0.32, 0.36, 0.34, 0.72)
+			f_sb.set_border_width_all(2 if on_fire else 1)
+			f_sb.bg_color = Color(0.28, 0.06, 0.06, 0.88) if on_fire else Color(0.06, 0.08, 0.08, 0.78 if f_chg > 0 else 0.45)
+			f_lbl.text = "%.1fs" % f_tim if f_tim > 0.0 else str(f_chg)
+			if f_ic.alert != on_fire:
+				f_ic.alert = on_fire
+				f_ic.queue_redraw()
+		if action_borders.has("smoke"):
+			var s_chg: int = int(player_node.get("smoke_charges")) if "smoke_charges" in player_node else 0
+			var s_cd: float = float(player_node.get("smoke_cooldown")) if "smoke_cooldown" in player_node else 0.0
+			var s_sb: StyleBoxFlat = action_borders["smoke"]
+			var s_lbl: Label = action_counts["smoke"]
+			s_sb.border_color = Color(0.32, 0.36, 0.34, 0.72)
+			s_sb.set_border_width_all(1)
+			s_sb.bg_color = Color(0.06, 0.08, 0.08, 0.45 if (s_chg <= 0 or s_cd > 0.0) else 0.78)
+			s_lbl.text = "%.0fs" % ceilf(s_cd) if s_cd > 0.0 else str(s_chg)
+		if action_borders.has("xray"):
+			var x_on := bool(player_node.get("xray_enabled")) if "xray_enabled" in player_node else false
+			var x_sb: StyleBoxFlat = action_borders["xray"]
+			var x_ic: ActionIconWidget = action_badges["xray"]
+			x_sb.border_color = Color(0.35, 0.90, 0.45) if x_on else Color(0.32, 0.36, 0.34, 0.72)
+			x_sb.set_border_width_all(2 if x_on else 1)
+			if x_ic.active != x_on:
+				x_ic.active = x_on
+				x_ic.queue_redraw()
 
 	# Sağ alt: detaylı minimap (20 Hz güncelleme - kasmayı önler)
 	if minimap.terrain_tex == null and world_node != null:
@@ -985,6 +1158,9 @@ func update_hud(
 			minimap.enemy_spawns = world_node.ENEMY_SPAWNS
 		if "minimap_terrain_tex" in world_node:
 			minimap.terrain_tex = world_node.minimap_terrain_tex
+			if "map_road_paths" in world_node:
+				minimap.road_paths = world_node.map_road_paths
+				minimap.rail_paths = world_node.map_rail_paths
 		if "building_rects" in world_node:
 			minimap.building_rects = world_node.building_rects
 		if "bunker_rects" in world_node:

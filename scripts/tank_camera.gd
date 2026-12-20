@@ -1,3 +1,4 @@
+class_name TankCamera
 extends RefCounted
 
 const MOUSE_SENS = 0.0028

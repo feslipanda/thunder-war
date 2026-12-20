@@ -1,0 +1,209 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: tr\n"
+
+msgid "UI_PLAY"
+msgstr "Savaşa"
+
+msgid "UI_TANK"
+msgstr "Tank"
+
+msgid "UI_PLANE"
+msgstr "Uçak"
+
+msgid "UI_LANGUAGE"
+msgstr "Dil"
+
+msgid "UI_MAX_SPEED"
+msgstr "Maksimum hız"
+
+msgid "UI_FORWARD_SPEED"
+msgstr "İleri hız"
+
+msgid "UI_REVERSE_SPEED"
+msgstr "Geri hız"
+
+msgid "UI_CONTROLS"
+msgstr "Kontroller"
+
+msgid "UI_TANK_MOVEMENT"
+msgstr "W/S sürüş · A/D dönüş · Esc menü"
+
+msgid "UI_PLANE_MOVEMENT"
+msgstr "W/S gaz · A/D yatış · Q/E dümen · Esc menü"
+
+msgid "UI_VEHICLE_LIGHT"
+msgstr "Hafif Tank (M24)"
+
+msgid "UI_VEHICLE_MEDIUM"
+msgstr "Orta Tank (Panther)"
+
+msgid "UI_VEHICLE_HEAVY"
+msgstr "Ağır Tank (Tiger II)"
+
+msgid "UI_VEHICLE_FIGHTER"
+msgstr "Avcı Uçağı (F-86)"
+
+msgid "UI_RESTART"
+msgstr "Tekrar oyna"
+
+msgid "UI_HANGAR"
+msgstr "Hangara dön"
+
+msgid "UI_VICTORY"
+msgstr "Zafer!"
+
+msgid "UI_DEFEAT"
+msgstr "Yenilgi!"
+
+msgid "UI_SCORE"
+msgstr "Skor"
+
+msgid "UI_TEAM_ALLY"
+msgstr "Müttefik"
+
+msgid "UI_TEAM_ENEMY"
+msgstr "Düşman"
+
+msgid "UI_PLAYER"
+msgstr "Oyuncu"
+
+msgid "UI_DEPLOY"
+msgstr "Savaşa gir"
+
+msgid "UI_RUNWAY"
+msgstr "Havaalanı pisti"
+
+msgid "UI_AIR_SPAWN"
+msgstr "Hava doğuşu (450 m)"
+
+msgid "UI_SOUTHWEST"
+msgstr "Güneybatı"
+
+msgid "UI_SOUTHEAST"
+msgstr "Güneydoğu"
+
+msgid "UI_SPAWN_HINT"
+msgstr "Doğuş: %s"
+
+msgid "UI_MAP_SELECT"
+msgstr "Doğuş: %s (haritadan seç)"
+
+msgid "UI_SPAWN_POINTS"
+msgstr "Doğuş puanı: %d SP"
+
+msgid "UI_TEAM_TICKETS"
+msgstr "Müttefik: %d  |  Düşman: %d"
+
+msgid "UI_RESULT_TIME"
+msgstr "%s\nSüre: %02d:%02d  |  Kalan bilet: %d / %d"
+
+msgid "UI_SCORE_HINT"
+msgstr "SP: %d · [Tab] Skor"
+
+msgid "UI_SCORE_COLUMNS"
+msgstr "İmha / Asist / Ele geçirme / Ölüm / Puan"
+
+msgid "UI_ALLY_TEAM_HEADER"
+msgstr "Müttefik takım  |  %s"
+
+msgid "UI_ENEMY_TEAM_HEADER"
+msgstr "Düşman takım  |  %s"
+
+msgid "UI_REASON_ENEMY_TICKETS"
+msgstr "Düşman biletleri tükendi."
+
+msgid "UI_REASON_ALLY_TICKETS"
+msgstr "Müttefik biletleri tükendi."
+
+msgid "UI_REASON_TIMEOUT"
+msgstr "Maç süresi doldu."
+
+msgid "UI_REASON_ENEMY_DEFEATED"
+msgstr "Düşman kuvvetleri yenildi."
+
+msgid "UI_REASON_ALLY_DEFEATED"
+msgstr "Müttefik kuvvetleri tükendi."
+
+msgid "UI_FLIGHT_SPEED"
+msgstr "HIZ"
+
+msgid "UI_FLIGHT_ALT"
+msgstr "İRTİFA"
+
+msgid "UI_FLIGHT_THROTTLE"
+msgstr "GAZ"
+
+msgid "UI_FLIGHT_BODY"
+msgstr "GÖVDE"
+
+msgid "UI_GEAR_UP"
+msgstr "KAPALI"
+
+msgid "UI_GEAR_DOWN"
+msgstr "AÇIK"
+
+msgid "UI_GEAR_RAISING"
+msgstr "TOPLANIYOR"
+
+msgid "UI_GEAR_LOWERING"
+msgstr "AÇILIYOR"
+
+msgid "UI_STALL"
+msgstr "PERDELEME!"
+
+msgid "UI_DRIVE_GEAR"
+msgstr "Vites"
+
+msgid "UI_DRIVE_SPEED"
+msgstr "Hız"
+
+msgid "UI_PAUSED"
+msgstr "Duraklatıldı"
+
+msgid "UI_RESUME"
+msgstr "Devam et"
+
+msgid "UI_RESTART_MATCH"
+msgstr "Yeniden başlat"
+
+msgid "UI_QUIT"
+msgstr "Çıkış"
+
+msgid "UI_ZONE_CONTESTED"
+msgstr "%s noktası çekişmeli!"
+
+msgid "UI_ZONE_PROGRESS"
+msgstr "%s noktası ele geçiriliyor — %%%d"
+
+msgid "UI_FLAPS_CLEAN"
+msgstr "TOPLU"
+
+msgid "UI_FLAPS_TAKEOFF"
+msgstr "KALKIŞ"
+
+msgid "UI_FLAPS_MID"
+msgstr "MUHAREBE"
+
+msgid "UI_FLAPS_LANDING"
+msgstr "İNİŞ"
+
+msgid "MAP_HARBOR"
+msgstr "Liman Şehri"
+
+msgid "MAP_ARCTIC"
+msgstr "Arktik İskele"
+
+msgid "MAP_WOODLAND"
+msgstr "Orman Havzası"
+
+msgid "MAP_PLATEAU"
+msgstr "Okra Platosu"
+
+msgid "MAP_RIVER"
+msgstr "Nehir Ovası"
+
+msgid "MAP_HIGHLAND"
+msgstr "Yayla Çayırı"
+
+msgid "UI_MAP_NAME"
+msgstr "Harita: %s"

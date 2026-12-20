@@ -1,0 +1,209 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\nLanguage: en\n"
+
+msgid "UI_PLAY"
+msgstr "Play"
+
+msgid "UI_TANK"
+msgstr "Tank"
+
+msgid "UI_PLANE"
+msgstr "Aircraft"
+
+msgid "UI_LANGUAGE"
+msgstr "Language"
+
+msgid "UI_MAX_SPEED"
+msgstr "Maximum speed"
+
+msgid "UI_FORWARD_SPEED"
+msgstr "Forward speed"
+
+msgid "UI_REVERSE_SPEED"
+msgstr "Reverse speed"
+
+msgid "UI_CONTROLS"
+msgstr "Controls"
+
+msgid "UI_TANK_MOVEMENT"
+msgstr "W/S drive · A/D turn · Esc menu"
+
+msgid "UI_PLANE_MOVEMENT"
+msgstr "W/S throttle · A/D roll · Q/E rudder · Esc menu"
+
+msgid "UI_VEHICLE_LIGHT"
+msgstr "Light tank (M24)"
+
+msgid "UI_VEHICLE_MEDIUM"
+msgstr "Medium tank (Panther)"
+
+msgid "UI_VEHICLE_HEAVY"
+msgstr "Heavy tank (Tiger II)"
+
+msgid "UI_VEHICLE_FIGHTER"
+msgstr "Fighter (F-86)"
+
+msgid "UI_RESTART"
+msgstr "Play again"
+
+msgid "UI_HANGAR"
+msgstr "Return to hangar"
+
+msgid "UI_VICTORY"
+msgstr "Victory!"
+
+msgid "UI_DEFEAT"
+msgstr "Defeat!"
+
+msgid "UI_SCORE"
+msgstr "Score"
+
+msgid "UI_TEAM_ALLY"
+msgstr "Allies"
+
+msgid "UI_TEAM_ENEMY"
+msgstr "Enemies"
+
+msgid "UI_PLAYER"
+msgstr "Player"
+
+msgid "UI_DEPLOY"
+msgstr "Deploy"
+
+msgid "UI_RUNWAY"
+msgstr "Airfield runway"
+
+msgid "UI_AIR_SPAWN"
+msgstr "Air spawn (450 m)"
+
+msgid "UI_SOUTHWEST"
+msgstr "Southwest"
+
+msgid "UI_SOUTHEAST"
+msgstr "Southeast"
+
+msgid "UI_SPAWN_HINT"
+msgstr "Spawn: %s"
+
+msgid "UI_MAP_SELECT"
+msgstr "Spawn: %s (select on map)"
+
+msgid "UI_SPAWN_POINTS"
+msgstr "Spawn points: %d SP"
+
+msgid "UI_TEAM_TICKETS"
+msgstr "Allies: %d  |  Enemies: %d"
+
+msgid "UI_RESULT_TIME"
+msgstr "%s\nTime: %02d:%02d  |  Tickets left: %d / %d"
+
+msgid "UI_SCORE_HINT"
+msgstr "SP: %d · [Tab] Score"
+
+msgid "UI_SCORE_COLUMNS"
+msgstr "Eliminations / Assists / Captures / Deaths / Score"
+
+msgid "UI_ALLY_TEAM_HEADER"
+msgstr "Allied team  |  %s"
+
+msgid "UI_ENEMY_TEAM_HEADER"
+msgstr "Enemy team  |  %s"
+
+msgid "UI_REASON_ENEMY_TICKETS"
+msgstr "Enemy tickets depleted."
+
+msgid "UI_REASON_ALLY_TICKETS"
+msgstr "Allied tickets depleted."
+
+msgid "UI_REASON_TIMEOUT"
+msgstr "Match time expired."
+
+msgid "UI_REASON_ENEMY_DEFEATED"
+msgstr "Enemy forces defeated."
+
+msgid "UI_REASON_ALLY_DEFEATED"
+msgstr "Allied forces depleted."
+
+msgid "UI_FLIGHT_SPEED"
+msgstr "SPD"
+
+msgid "UI_FLIGHT_ALT"
+msgstr "ALT"
+
+msgid "UI_FLIGHT_THROTTLE"
+msgstr "THR"
+
+msgid "UI_FLIGHT_BODY"
+msgstr "HP"
+
+msgid "UI_GEAR_UP"
+msgstr "UP"
+
+msgid "UI_GEAR_DOWN"
+msgstr "DOWN"
+
+msgid "UI_GEAR_RAISING"
+msgstr "RAISING"
+
+msgid "UI_GEAR_LOWERING"
+msgstr "LOWERING"
+
+msgid "UI_STALL"
+msgstr "STALL!"
+
+msgid "UI_DRIVE_GEAR"
+msgstr "Gear"
+
+msgid "UI_DRIVE_SPEED"
+msgstr "Speed"
+
+msgid "UI_PAUSED"
+msgstr "Paused"
+
+msgid "UI_RESUME"
+msgstr "Resume"
+
+msgid "UI_RESTART_MATCH"
+msgstr "Restart match"
+
+msgid "UI_QUIT"
+msgstr "Quit"
+
+msgid "UI_ZONE_CONTESTED"
+msgstr "%s is contested!"
+
+msgid "UI_ZONE_PROGRESS"
+msgstr "Capturing %s — %%%d"
+
+msgid "UI_FLAPS_CLEAN"
+msgstr "CLEAN"
+
+msgid "UI_FLAPS_TAKEOFF"
+msgstr "TAKEOFF"
+
+msgid "UI_FLAPS_MID"
+msgstr "INTERMEDIATE"
+
+msgid "UI_FLAPS_LANDING"
+msgstr "LANDING"
+
+msgid "MAP_HARBOR"
+msgstr "Harbor City"
+
+msgid "MAP_ARCTIC"
+msgstr "Arctic Pier"
+
+msgid "MAP_WOODLAND"
+msgstr "Woodland Basin"
+
+msgid "MAP_PLATEAU"
+msgstr "Ochre Plateau"
+
+msgid "MAP_RIVER"
+msgstr "River Lowlands"
+
+msgid "MAP_HIGHLAND"
+msgstr "Highland Meadow"
+
+msgid "UI_MAP_NAME"
+msgstr "Map: %s"

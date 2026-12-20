@@ -1,9 +1,8 @@
-extends Node
+extends "res://scripts/battle_session_base.gd"
 
 const BattleHUD = preload("res://scripts/battle_hud.gd")
 const TankScript = preload("res://scripts/tank.gd")
 const PlaneScript = preload("res://scripts/plane.gd")
-const VehicleData = preload("res://scripts/vehicle_data.gd")
 
 const MAX_TICKETS := 10000.0
 const MATCH_DURATION := 900.0
@@ -32,6 +31,7 @@ var stats := {
 	"penetrations": 0,
 	"tank_kills": 0,
 	"plane_kills": 0,
+	"damage_dealt": 0,
 	"assists": 0,
 	"captures": 0,
 	"deaths": 0,
@@ -43,14 +43,12 @@ var _deploy_pending := false
 var _enemy_reinforce_timer := 0.0
 var _ally_reinforce_timer := 0.0
 var _plane_reinforce_timer := 0.0
+var _ally_plane_reinforce_timer := 0.0
+var _aa_reinforce_timer := 0.0
 var _tab_held := false
 var _bot_counter := 0
-var _scoreboard_entries: Dictionary = {}
 var _spawn_alert_timer := 0.0
 var spawn_camp_alert := false
-var _initial_vehicle_mode := "tank"
-var _initial_tank_class := "medium"
-var _initial_plane_loadout := "cas"
 
 func setup(p_world: Node3D):
 	world = p_world
@@ -66,27 +64,12 @@ func setup(p_world: Node3D):
 	_build_capture_zones()
 	_sync_hud()
 
-func _init_player_scoreboard():
-	var mode: String = get_tree().root.get_meta("selected_vehicle_mode", "tank")
-	var v_name := "F-86" if mode == "plane" else str(VehicleData.get_tank_spec(get_tree().root.get_meta("selected_tank_class", "medium")).get("short_name", "Panther"))
-	_scoreboard_entries["player"] = {
-		"name": "Oyuncu",
-		"team": "ally",
-		"vehicle": v_name,
-		"kills": 0,
-		"assists": 0,
-		"caps": 0,
-		"deaths": 0,
-		"score": 0,
-		"is_player": true,
-	}
-
-func register_bot(bot: Node, team: String, tank_class: String):
+func register_bot(bot: Node, team: String, tank_class: String, is_aa := false):
 	_bot_counter += 1
-	var prefix := "Dost" if team == "ally" else "Düşman"
+	var prefix := tr("UI_TEAM_ALLY") if team == "ally" else tr("UI_TEAM_ENEMY")
 	var label := "%s-%d" % [prefix, _bot_counter]
 	bot.set_meta("display_name", label)
-	var v_name := str(VehicleData.get_tank_spec(tank_class).get("short_name", "Panther"))
+	var v_name := "AA" if is_aa else str(VehicleData.get_tank_spec(tank_class).get("short_name", "Panther"))
 	_scoreboard_entries[str(bot.get_instance_id())] = {
 		"name": label,
 		"team": team,
@@ -98,16 +81,32 @@ func register_bot(bot: Node, team: String, tank_class: String):
 		"score": 0,
 		"is_player": false,
 	}
+	_track_scoreboard_lifetime(bot)
 
-func register_enemy_plane(plane: Node):
+
+func register_enemy_plane(plane: Node, role := "fighter"):
 	_bot_counter += 1
-	var label := "D\u00fc\u015fman-%d" % _bot_counter
+	var label := "%s-%d" % [tr("UI_TEAM_ENEMY"), _bot_counter]
 	plane.set_meta("display_name", label)
 	_scoreboard_entries[str(plane.get_instance_id())] = {
-		"name": label, "team": "enemy", "vehicle": "F-86",
+		"name": label, "team": "enemy", "vehicle": "F-86 CAS" if role == "bomber" else "F-86",
 		"kills": 0, "assists": 0, "caps": 0, "deaths": 0, "score": 0,
 		"is_player": false,
 	}
+	_track_scoreboard_lifetime(plane)
+
+
+func register_ally_plane(plane: Node):
+	_bot_counter += 1
+	var label := "%s-%d" % [tr("UI_TEAM_ALLY"), _bot_counter]
+	plane.set_meta("display_name", label)
+	_scoreboard_entries[str(plane.get_instance_id())] = {
+		"name": label, "team": "ally", "vehicle": "F-86",
+		"kills": 0, "assists": 0, "caps": 0, "deaths": 0, "score": 0,
+		"is_player": false,
+	}
+	_track_scoreboard_lifetime(plane)
+
 
 func _build_capture_zones():
 	var defs := [
@@ -187,15 +186,6 @@ func _input(event: InputEvent):
 		elif not event.pressed:
 			_tab_held = false
 			battle_hud.set_scoreboard_visible(false)
-
-func _build_scoreboard_rows() -> Array:
-	var rows: Array = []
-	for k in _scoreboard_entries:
-		rows.append(_scoreboard_entries[k])
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a["score"]) > int(b["score"])
-	)
-	return rows
 
 func _process(delta: float):
 	if match_ended or _ending_slowmo or get_tree().paused:
@@ -373,11 +363,11 @@ func _update_tickets(delta: float):
 		ally_tickets = maxf(0.0, ally_tickets - bleed * delta)
 
 	if enemy_tickets <= 0.0:
-		_trigger_end_match(true, "Düşman biletleri tükendi.")
+		_trigger_end_match(true, tr("UI_REASON_ENEMY_TICKETS"))
 	elif ally_tickets <= 0.0:
-		_trigger_end_match(false, "Müttefik biletleri tükendi.")
+		_trigger_end_match(false, tr("UI_REASON_ALLY_TICKETS"))
 	elif match_time_left <= 0.0:
-		_trigger_end_match(ally_tickets >= enemy_tickets, "Maç süresi doldu.")
+		_trigger_end_match(ally_tickets >= enemy_tickets, tr("UI_REASON_TIMEOUT"))
 
 func _update_reinforcements(delta: float):
 	if enemy_tickets > 500.0:
@@ -398,19 +388,42 @@ func _update_reinforcements(delta: float):
 			_plane_reinforce_timer += delta
 			if _plane_reinforce_timer >= 14.0:
 				_plane_reinforce_timer = 0.0
-				world.spawn_enemy_planes(1)
+				world.spawn_enemy_planes(1, randf() < 0.5)
 		else:
 			_plane_reinforce_timer = 0.0
 
 	if ally_tickets > 500.0:
-		var ally_tanks := get_tree().get_nodes_in_group("ally").size()
-		if ally_tanks < 4:
+		var ally_tanks := 0
+		var ally_aa := 0
+		for a in get_tree().get_nodes_in_group("ally"):
+			if is_instance_valid(a) and not a.is_in_group("aircraft"):
+				ally_tanks += 1
+				if a.is_in_group("aa_tank"):
+					ally_aa += 1
+		if ally_tanks < 5:
 			_ally_reinforce_timer += delta
 			if _ally_reinforce_timer >= 12.0:
 				_ally_reinforce_timer = 0.0
 				world.spawn_bot_tank("ally")
 		else:
 			_ally_reinforce_timer = 0.0
+
+		if ally_aa < 1:
+			_aa_reinforce_timer += delta
+			if _aa_reinforce_timer >= 18.0:
+				_aa_reinforce_timer = 0.0
+				world.spawn_aa_tank("ally")
+		else:
+			_aa_reinforce_timer = 0.0
+
+		var ally_planes := get_tree().get_nodes_in_group("ally_aircraft").size()
+		if ally_planes < 1:
+			_ally_plane_reinforce_timer += delta
+			if _ally_plane_reinforce_timer >= 20.0:
+				_ally_plane_reinforce_timer = 0.0
+				world.spawn_ally_planes(1)
+		else:
+			_ally_plane_reinforce_timer = 0.0
 
 func _sync_hud():
 	if battle_hud != null:
@@ -431,16 +444,12 @@ func _get_unit_label(node: Node) -> String:
 		return "%s (%s)" % [base_name, str(VehicleData.get_tank_spec(str(node.tank_class)).get("short_name", "Panther"))]
 	return base_name
 
-func _is_node_ally(node: Node) -> bool:
-	if not is_instance_valid(node):
-		return false
-	return node.is_in_group("player") or node.is_in_group("ally")
-
 func record_hit(attacker: Node, target: Node, penetrated: bool):
 	if match_ended or _ending_slowmo:
 		return
-	if is_instance_valid(attacker) and attacker.is_in_group("player") and is_instance_valid(target) and not _is_node_ally(target):
+	if is_instance_valid(attacker) and attacker.is_in_group("player") and is_instance_valid(target) and not VehicleData.is_ally_side(target):
 		stats["hits"] += 1
+		stats["damage_dealt"] += 100 if penetrated else 25
 		var gain := 30 if penetrated else 10
 		sp += gain
 		stats["score"] += gain
@@ -459,7 +468,7 @@ func record_bounce(defender: Node):
 func record_kill(attacker: Node, victim: Node, weapon_name: String, ammo_rack := false, damagers: Array = []):
 	if match_ended or _ending_slowmo:
 		return
-	var victim_is_ally := _is_node_ally(victim)
+	var victim_is_ally := VehicleData.is_ally_side(victim)
 	var victim_is_plane := is_instance_valid(victim) and victim.is_in_group("aircraft")
 	var ticket_loss := 150.0 if victim_is_plane else 100.0
 
@@ -505,7 +514,7 @@ func record_kill(attacker: Node, victim: Node, weapon_name: String, ammo_rack :=
 			_scoreboard_entries["player"]["score"] += 80
 
 	var atk_name := _get_unit_label(attacker)
-	var atk_ally := _is_node_ally(attacker)
+	var atk_ally := VehicleData.is_ally_side(attacker)
 	var vic_name := _get_unit_label(victim)
 	battle_hud.add_kill_feed_entry(atk_name, atk_ally, vic_name, victim_is_ally, weapon_name, ammo_rack)
 
@@ -513,9 +522,9 @@ func record_kill(attacker: Node, victim: Node, weapon_name: String, ammo_rack :=
 		battle_hud.show_death_banner("%s [%s]" % [atk_name, weapon_name])
 
 	if enemy_tickets <= 0.0:
-		_trigger_end_match(true, "Düşman kuvvetleri imha edildi.")
+		_trigger_end_match(true, tr("UI_REASON_ENEMY_DEFEATED"))
 	elif ally_tickets <= 0.0:
-		_trigger_end_match(false, "Müttefik kuvvetleri tükendi.")
+		_trigger_end_match(false, tr("UI_REASON_ALLY_DEFEATED"))
 
 func on_player_destroyed():
 	if match_ended or _ending_slowmo or _deploy_pending:
@@ -610,20 +619,3 @@ func _trigger_end_match(victory: bool, reason: String):
 		get_tree().paused = true
 		battle_hud.show_end_screen(victory, reason, MATCH_DURATION - match_time_left, ally_tickets, enemy_tickets, stats)
 	)
-
-func restore_initial_vehicle_meta():
-	get_tree().root.set_meta("selected_vehicle_mode", _initial_vehicle_mode)
-	get_tree().root.set_meta("selected_tank_class", _initial_tank_class)
-	get_tree().root.set_meta("selected_plane_loadout", _initial_plane_loadout)
-
-func _on_restart_requested():
-	restore_initial_vehicle_meta()
-	Engine.time_scale = 1.0
-	get_tree().paused = false
-	get_tree().reload_current_scene()
-
-func _on_hangar_requested():
-	Engine.time_scale = 1.0
-	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://scenes/hangar.tscn")

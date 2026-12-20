@@ -1,3 +1,4 @@
+class_name VehicleData
 extends RefCounted
 
 const TANK_LIST := [
@@ -7,18 +8,24 @@ const TANK_LIST := [
 		"max_speed": "56 km/h",
 		"forward_speed_str": "56 km/h",
 		"reverse_speed_str": "24 km/h",
-		"reload_str": "1.6 sn",
+		"reload_str": "4.2 sn",
 		"optics": "3.0x - 6.0x",
 		"forward_speed": 56.0 / 3.6,
 		"reverse_speed": 24.0 / 3.6,
-		"reload_time": 1.6,
+		"engine_accel": 4.6,
+		"brake_decel": 8.5,
+		"coast_drag": 2.8,
+		"turn_speed": 1.05,
+		"turn_accel": 4.2,
+		"turret_turn_speed": 0.65,
+		"reload_time": 4.2,
 		"crew_count": 3,
 		"sp_cost": 100,
 		"short_name": "M24",
 		"ai_patrol_speed": 10.5,
-		"ai_turn_speed": 1.55,
-		"ai_turret_speed": 1.25,
-		"ai_reload_time": 2.6,
+		"ai_turn_speed": 1.05,
+		"ai_turret_speed": 0.65,
+		"ai_reload_time": 5.5,
 	},
 	{
 		"id": "medium",
@@ -26,18 +33,24 @@ const TANK_LIST := [
 		"max_speed": "40 km/h",
 		"forward_speed_str": "40 km/h",
 		"reverse_speed_str": "18 km/h",
-		"reload_str": "2.0 sn",
+		"reload_str": "6.2 sn",
 		"optics": "4.0x - 8.0x",
 		"forward_speed": 40.0 / 3.6,
 		"reverse_speed": 18.0 / 3.6,
-		"reload_time": 2.0,
+		"engine_accel": 3.1,
+		"brake_decel": 6.5,
+		"coast_drag": 3.2,
+		"turn_speed": 0.72,
+		"turn_accel": 3.0,
+		"turret_turn_speed": 0.42,
+		"reload_time": 6.2,
 		"crew_count": 4,
 		"sp_cost": 120,
 		"short_name": "Panther",
 		"ai_patrol_speed": 6.5,
-		"ai_turn_speed": 1.1,
-		"ai_turret_speed": 0.75,
-		"ai_reload_time": 3.8,
+		"ai_turn_speed": 0.72,
+		"ai_turret_speed": 0.42,
+		"ai_reload_time": 7.4,
 	},
 	{
 		"id": "heavy",
@@ -45,18 +58,24 @@ const TANK_LIST := [
 		"max_speed": "28 km/h",
 		"forward_speed_str": "28 km/h",
 		"reverse_speed_str": "12 km/h",
-		"reload_str": "2.8 sn",
+		"reload_str": "8.6 sn",
 		"optics": "5.0x - 10.0x",
 		"forward_speed": 28.0 / 3.6,
 		"reverse_speed": 12.0 / 3.6,
-		"reload_time": 2.8,
+		"engine_accel": 2.0,
+		"brake_decel": 4.8,
+		"coast_drag": 3.6,
+		"turn_speed": 0.45,
+		"turn_accel": 2.0,
+		"turret_turn_speed": 0.28,
+		"reload_time": 8.6,
 		"crew_count": 5,
 		"sp_cost": 150,
 		"short_name": "Tiger II",
 		"ai_patrol_speed": 4.5,
-		"ai_turn_speed": 0.78,
-		"ai_turret_speed": 0.55,
-		"ai_reload_time": 4.8,
+		"ai_turn_speed": 0.45,
+		"ai_turret_speed": 0.28,
+		"ai_reload_time": 9.8,
 	},
 ]
 
@@ -279,9 +298,36 @@ const MG_SPEC := {
 static func get_tank_spec(tank_class: String) -> Dictionary:
 	return TANK_SPECS.get(tank_class, TANK_SPECS["medium"])
 
+# --- Araç açma / ilerleme sistemi temeli (sp_cost tabanlı) ---
+static var unlocked_tanks: Array[String] = ["light", "medium"]
+
+static func is_tank_unlocked(tank_class: String) -> bool:
+	return unlocked_tanks.has(tank_class)
+
+static func get_unlock_cost(tank_class: String) -> int:
+	return int(get_tank_spec(tank_class).get("sp_cost", 120)) * 4
+
+static func can_unlock_tank(tank_class: String, available_points: int) -> bool:
+	return (not is_tank_unlocked(tank_class)) and available_points >= get_unlock_cost(tank_class)
+
+static func unlock_tank(tank_class: String, available_points: int) -> int:
+	if not can_unlock_tank(tank_class, available_points):
+		return available_points
+	unlocked_tanks.append(tank_class)
+	return available_points - get_unlock_cost(tank_class)
+
 static func make_crew_hp(tank_class: String) -> Array:
 	var count: int = int(get_tank_spec(tank_class).get("crew_count", 4))
 	var arr: Array = []
 	for _i in range(count):
 		arr.append(1.0)
 	return arr
+
+static func is_enemy_side(node: Node) -> bool:
+	return is_instance_valid(node) and (node.is_in_group("enemy") or node.is_in_group("enemy_aircraft"))
+
+static func is_ally_side(node: Node) -> bool:
+	return is_instance_valid(node) and (node.is_in_group("player") or node.is_in_group("ally"))
+
+static func same_side(a: Node, b: Node) -> bool:
+	return (is_enemy_side(a) and is_enemy_side(b)) or (is_ally_side(a) and is_ally_side(b))

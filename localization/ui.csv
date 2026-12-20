@@ -1,0 +1,70 @@
+keys,en,tr
+UI_PLAY,Play,Savaşa
+UI_TANK,Tank,Tank
+UI_PLANE,Aircraft,Uçak
+UI_LANGUAGE,Language,Dil
+UI_MAX_SPEED,Maximum speed,Maksimum hız
+UI_FORWARD_SPEED,Forward speed,İleri hız
+UI_REVERSE_SPEED,Reverse speed,Geri hız
+UI_CONTROLS,Controls,Kontroller
+UI_TANK_MOVEMENT,W/S drive · A/D turn · Esc menu,W/S sürüş · A/D dönüş · Esc menü
+UI_PLANE_MOVEMENT,W/S throttle · A/D roll · Q/E rudder · Esc menu,W/S gaz · A/D yatış · Q/E dümen · Esc menü
+UI_VEHICLE_LIGHT,Light tank (M24),Hafif Tank (M24)
+UI_VEHICLE_MEDIUM,Medium tank (Panther),Orta Tank (Panther)
+UI_VEHICLE_HEAVY,Heavy tank (Tiger II),Ağır Tank (Tiger II)
+UI_VEHICLE_FIGHTER,Fighter (F-86),Avcı Uçağı (F-86)
+UI_RESTART,Play again,Tekrar oyna
+UI_HANGAR,Return to hangar,Hangara dön
+UI_VICTORY,Victory!,Zafer!
+UI_DEFEAT,Defeat!,Yenilgi!
+UI_SCORE,Score,Skor
+UI_TEAM_ALLY,Allies,Müttefik
+UI_TEAM_ENEMY,Enemies,Düşman
+UI_PLAYER,Player,Oyuncu
+UI_DEPLOY,Deploy,Savaşa gir
+UI_RUNWAY,Airfield runway,Havaalanı pisti
+UI_AIR_SPAWN,Air spawn (450 m),Hava doğuşu (450 m)
+UI_SOUTHWEST,Southwest,Güneybatı
+UI_SOUTHEAST,Southeast,Güneydoğu
+UI_SPAWN_HINT,Spawn: %s,Doğuş: %s
+UI_MAP_SELECT,Spawn: %s (select on map),Doğuş: %s (haritadan seç)
+UI_SPAWN_POINTS,Spawn points: %d SP,Doğuş puanı: %d SP
+UI_TEAM_TICKETS,Allies: %d  |  Enemies: %d,Müttefik: %d  |  Düşman: %d
+UI_RESULT_TIME,%s\nTime: %02d:%02d  |  Tickets left: %d / %d,%s\nSüre: %02d:%02d  |  Kalan bilet: %d / %d
+UI_SCORE_HINT,SP: %d · [Tab] Score,SP: %d · [Tab] Skor
+UI_SCORE_COLUMNS,Eliminations / Assists / Captures / Deaths / Score,İmha / Asist / Ele geçirme / Ölüm / Puan
+UI_ALLY_TEAM_HEADER,Allied team  |  %s,Müttefik takım  |  %s
+UI_ENEMY_TEAM_HEADER,Enemy team  |  %s,Düşman takım  |  %s
+UI_REASON_ENEMY_TICKETS,Enemy tickets depleted.,Düşman biletleri tükendi.
+UI_REASON_ALLY_TICKETS,Allied tickets depleted.,Müttefik biletleri tükendi.
+UI_REASON_TIMEOUT,Match time expired.,Maç süresi doldu.
+UI_REASON_ENEMY_DEFEATED,Enemy forces defeated.,Düşman kuvvetleri yenildi.
+UI_REASON_ALLY_DEFEATED,Allied forces depleted.,Müttefik kuvvetleri tükendi.
+UI_FLIGHT_SPEED,SPD,HIZ
+UI_FLIGHT_ALT,ALT,İRTİFA
+UI_FLIGHT_THROTTLE,THR,GAZ
+UI_FLIGHT_BODY,HP,GÖVDE
+UI_GEAR_UP,UP,KAPALI
+UI_GEAR_DOWN,DOWN,AÇIK
+UI_GEAR_RAISING,RAISING,TOPLANIYOR
+UI_GEAR_LOWERING,LOWERING,AÇILIYOR
+UI_STALL,STALL!,PERDELEME!
+UI_DRIVE_GEAR,Gear,Vites
+UI_DRIVE_SPEED,Speed,Hız
+UI_PAUSED,Paused,Duraklatıldı
+UI_RESUME,Resume,Devam et
+UI_RESTART_MATCH,Restart match,Yeniden başlat
+UI_QUIT,Quit,Çıkış
+UI_ZONE_CONTESTED,%s is contested!,%s noktası çekişmeli!
+UI_ZONE_PROGRESS,Capturing %s — %%%d,%s noktası ele geçiriliyor — %%%d
+UI_FLAPS_CLEAN,CLEAN,TOPLU
+UI_FLAPS_TAKEOFF,TAKEOFF,KALKIŞ
+UI_FLAPS_MID,INTERMEDIATE,MUHAREBE
+UI_FLAPS_LANDING,LANDING,İNİŞ
+MAP_HARBOR,Harbor City,Liman Şehri
+MAP_ARCTIC,Arctic Pier,Arktik İskele
+MAP_WOODLAND,Woodland Basin,Orman Havzası
+MAP_PLATEAU,Ochre Plateau,Okra Platosu
+MAP_RIVER,River Lowlands,Nehir Ovası
+MAP_HIGHLAND,Highland Meadow,Yayla Çayırı
+UI_MAP_NAME,Map: %s,Harita: %s

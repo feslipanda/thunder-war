@@ -1,12 +1,15 @@
+class_name TankSFX
 extends Node
 
+const IDLE_STREAM = preload("res://assets/sfx/idle.mp3")
+const DRIVE_STREAM = preload("res://assets/sfx/driving.mp3")
 const AMMO_EXPLOSION_STREAM = preload("res://assets/sfx/explosion.mp3")
 
 var idle_player: AudioStreamPlayer
 var drive_player: AudioStreamPlayer
 
 func _ready():
-	var idle_stream = load("res://assets/sfx/idle.mp3")
+	var idle_stream = IDLE_STREAM
 	if idle_stream != null:
 		if "loop" in idle_stream:
 			idle_stream.loop = true
@@ -16,7 +19,7 @@ func _ready():
 		add_child(idle_player)
 		idle_player.play()
 
-	var drive_stream = load("res://assets/sfx/driving.mp3")
+	var drive_stream = DRIVE_STREAM
 	if drive_stream != null:
 		if "loop" in drive_stream:
 			drive_stream.loop = true

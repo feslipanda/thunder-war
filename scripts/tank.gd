@@ -1,20 +1,17 @@
 extends "res://scripts/base_tank.gd"
 
-const TankCamera = preload("res://scripts/tank_camera.gd")
-const TankWeapon = preload("res://scripts/tank_weapon.gd")
 const TankHUD = preload("res://scripts/hud.gd")
-const TankVFX = preload("res://scripts/tank_vfx.gd")
-const TankSFX = preload("res://scripts/tank_sfx.gd")
 const WorldBuilder = preload("res://scripts/world_builder.gd")
 
-const ENGINE_ACCEL = 11.5
-const BRAKE_DECEL = 24.0
-const COAST_DRAG = 5.0
-const MAX_TURN_SPEED = 1.85      # rad/sn
-const TURN_ACCEL = 8.5
-const TURRET_TURN_SPEED = 1.25
 const MIN_ELEV = -8.0
 const MAX_ELEV = 22.0
+
+var engine_accel := 3.1
+var brake_decel := 6.5
+var coast_drag := 3.2
+var max_turn_speed := 0.72       # rad/sn
+var turn_accel := 3.0
+var turret_turn_speed := 0.42
 
 var tank_cam: TankCamera
 var weapon: TankWeapon
@@ -36,6 +33,7 @@ var is_repairing := false
 var repair_timer := 0.0
 var repair_duration := 5.5
 
+
 func _ready():
 	if get_tree().root.get_meta("selected_vehicle_mode", "tank") == "plane":
 		var plane_script = preload("res://scripts/plane.gd")
@@ -53,11 +51,17 @@ func _ready():
 	var tank_stats: Dictionary = VehicleData.get_tank_spec(tank_class)
 	max_forward_speed = float(tank_stats["forward_speed"])
 	max_reverse_speed = float(tank_stats["reverse_speed"])
+	engine_accel = float(tank_stats.get("engine_accel", 3.1))
+	brake_decel = float(tank_stats.get("brake_decel", 6.5))
+	coast_drag = float(tank_stats.get("coast_drag", 3.2))
+	max_turn_speed = float(tank_stats.get("turn_speed", 0.72))
+	turn_accel = float(tank_stats.get("turn_accel", 3.0))
+	turret_turn_speed = float(tank_stats.get("turret_turn_speed", 0.42))
 	crew_hp = VehicleData.make_crew_hp(tank_class)
 	add_to_group("damageable")
 	add_to_group("player")
 	floor_snap_length = 0.85
-	floor_max_angle = deg_to_rad(45.0)
+	floor_max_angle = deg_to_rad(FLOOR_ANGLE_DEG)
 
 	mats = GameMaterials.new()
 	model = TankModel.new()
@@ -89,7 +93,7 @@ func _input(event):
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			elif crew_hp[1] >= 0.20 and modules["barrel"] >= 0.20:
+			elif crew_hp[1] >= 0.20 and modules["barrel"] >= 0.20 and fire_extinguish_timer <= 0.0:
 				if weapon.fire(self, model.muzzle, mats, tank_cam, world):
 					recoil_pitch = 0.032
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
@@ -114,8 +118,13 @@ func _input(event):
 				repair_timer = 0.0
 			elif _has_damaged_modules():
 				is_repairing = true
-				repair_duration = 5.5 if _get_commander_multiplier() >= 1.0 else 7.0
+				var base_repair := 3.5 + float(_count_damaged_modules()) * 2.5
+				repair_duration = base_repair if _get_commander_multiplier() >= 1.0 else base_repair * 1.3
 				repair_timer = repair_duration
+		elif event.physical_keycode == KEY_6:
+			trigger_fire_extinguisher()
+		elif event.physical_keycode == KEY_G:
+			deploy_smoke()
 
 func _physics_process(delta):
 	if is_dead:
@@ -129,6 +138,10 @@ func _physics_process(delta):
 		return
 
 	_update_spawn_protection(delta)
+	_update_fire_system(delta)
+	if is_dead:
+		return
+	_update_crew_replacement(delta)
 
 	if is_repairing:
 		repair_timer -= delta
@@ -140,7 +153,7 @@ func _physics_process(delta):
 
 	weapon.update(delta, model.barrel_group, _get_loader_multiplier())
 
-	if crew_hp[1] >= 0.20 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_SPACE):
+	if crew_hp[1] >= 0.20 and fire_extinguish_timer <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_SPACE):
 		weapon.fire_mg(self, model.coax_mg_muzzle, mats, world)
 
 	if sfx != null:
@@ -164,7 +177,7 @@ func _physics_process(delta):
 
 	var aim_hit = tank_cam.get_aim_hit(get_world_3d(), get_rid())
 	var aim_point: Vector3 = aim_hit.position
-	_update_turret_aim(aim_point, TURRET_TURN_SPEED, 0.9, MIN_ELEV, MAX_ELEV, delta)
+	_update_turret_aim(aim_point, turret_turn_speed, 0.55, MIN_ELEV, MAX_ELEV, delta)
 	model.sync_barrel_collider(self)
 
 	var aim_dist_m := -1
@@ -205,7 +218,7 @@ func _update_track_physics(delta: float):
 	var cmd_mult := _get_commander_multiplier()
 	var left_ok = modules["left_track"] >= 0.20
 	var right_ok = modules["right_track"] >= 0.20
-	var can_drive = (not is_repairing) and crew_hp[0] >= 0.20 and modules["engine"] >= 0.20 and modules["transmission"] >= 0.20 and (left_ok or right_ok)
+	var can_drive = (not is_repairing) and fire_extinguish_timer <= 0.0 and crew_hp[0] >= 0.20 and modules["engine"] >= 0.20 and modules["transmission"] >= 0.20 and (left_ok or right_ok)
 
 	var throttle = (int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S))) if can_drive else 0
 	var steer = (int(Input.is_physical_key_pressed(KEY_A)) - int(Input.is_physical_key_pressed(KEY_D))) if can_drive else 0
@@ -224,21 +237,23 @@ func _update_track_physics(delta: float):
 		var target_speed = (max_forward_speed if throttle > 0 else -max_reverse_speed) * driver_mult
 		if steer != 0:
 			target_speed *= 0.82
-		var rate = BRAKE_DECEL if sign(throttle) != sign(current_speed) and abs(current_speed) > 0.5 else ENGINE_ACCEL
+		var rate = brake_decel if sign(throttle) != sign(current_speed) and abs(current_speed) > 0.5 else engine_accel
 		current_speed = move_toward(current_speed, target_speed, rate * delta)
 	else:
-		current_speed = move_toward(current_speed, 0.0, COAST_DRAG * delta)
+		current_speed = move_toward(current_speed, 0.0, coast_drag * delta)
 
 	var forward_dir = -transform.basis.z
 	if is_on_floor():
 		var slope_dot = forward_dir.dot(get_floor_normal())
-		if slope_dot < -0.05 and current_speed > 0.0:
-			current_speed = max(0.0, current_speed + slope_dot * 4.5 * delta)
+		if absf(slope_dot) > 0.05:
+			var slope_accel = slope_dot * GRAVITY * 0.65
+			if (slope_dot < 0.0 and current_speed > 0.0) or (slope_dot > 0.0 and current_speed < 0.0):
+				current_speed += slope_accel * delta
 
-	var target_ang = float(steer) * MAX_TURN_SPEED * driver_mult
+	var target_ang = float(steer) * max_turn_speed * driver_mult * get_terrain_turn_mult()
 	if abs(current_speed) < 0.8 and throttle == 0:
 		target_ang *= 1.15
-	angular_vel = move_toward(angular_vel, target_ang, TURN_ACCEL * delta)
+	angular_vel = move_toward(angular_vel, target_ang, turn_accel * delta)
 	rotation.y += angular_vel * delta
 
 	_apply_tank_motion(delta)
@@ -298,11 +313,15 @@ func _on_crew_or_module_changed():
 	if xray_enabled:
 		model.update_xray_crew(crew_hp)
 
-func _has_damaged_modules() -> bool:
+func _count_damaged_modules() -> int:
+	var count := 0
 	for k in modules:
 		if k != "ammo_left" and k != "ammo_right" and modules[k] < 0.99:
-			return true
-	return false
+			count += 1
+	return count
+
+func _has_damaged_modules() -> bool:
+	return _count_damaged_modules() > 0
 
 func _complete_repair():
 	is_repairing = false
@@ -314,6 +333,7 @@ func _complete_repair():
 
 func _on_tank_destroyed(ammo_rack: bool):
 	is_dead = true
+	_clear_fire_vfx()
 	remove_from_group("damageable")
 	is_repairing = false
 	repair_timer = 0.0
@@ -350,6 +370,9 @@ func _respawn():
 	add_to_group("damageable")
 	crew_hp = VehicleData.make_crew_hp(tank_class)
 	_reset_modules()
+	_reset_damage_systems()
+	if weapon != null:
+		weapon.reset_ammo()
 	_sync_damage_visuals()
 	if xray_enabled:
 		model.update_xray_crew(crew_hp)

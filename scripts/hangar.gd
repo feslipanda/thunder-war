@@ -1,17 +1,11 @@
-extends Node3D
+extends "res://scripts/hangar_environment_base.gd"
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
 const TankModel = preload("res://scripts/tank_model.gd")
-const AircraftModel = preload("res://scripts/aircraft_model.gd")
-const VehicleData = preload("res://scripts/vehicle_data.gd")
 
-const TANK_HANGAR_POS := Vector3(0.0, 0.0, 0.0)
-const AIRFIELD_POS := Vector3(680.0, 50.0, -680.0)
 const TANK_SLOTS := [Vector3(-11.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(11.0, 0.0, 0.0)]
 
 const VEHICLES := VehicleData.VEHICLES
 
-var mats: GameMaterials
 var cam: Camera3D
 
 var current_mode := "tank"
@@ -46,6 +40,12 @@ var btn_tank_mode: Button
 var btn_plane_mode: Button
 
 func _ready():
+	if get_tree().root.has_meta("language_switch_hangar_state"):
+		var state: Dictionary = get_tree().root.get_meta("language_switch_hangar_state")
+		current_mode = str(state.get("mode", "tank"))
+		selected_tank_idx = int(state.get("tank", 1))
+		selected_plane_idx = int(state.get("plane", 0))
+		get_tree().root.remove_meta("language_switch_hangar_state")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	mats = GameMaterials.new()
 
@@ -74,75 +74,6 @@ func _ready():
 
 	_build_ui()
 	_refresh_ui()
-
-func _build_environment_ground():
-	var ground = GameMaterials.make_box(Vector3(2400.0, 1.0, 2400.0), GameMaterials.make_mat(Color(0.24, 0.26, 0.19), 0.95, 0.0))
-	ground.position = Vector3(300.0, -0.5, -300.0)
-	add_child(ground)
-
-	# Arkada büyük çöl / bozkır alanı ve uzakta karlı dağlar
-	var desert = GameMaterials.make_box(Vector3(700.0, 0.2, 420.0), GameMaterials.make_mat(Color(0.46, 0.41, 0.28), 0.95, 0.0))
-	desert.position = Vector3(0.0, -0.05, -240.0)
-	add_child(desert)
-
-	var mountain_mat = GameMaterials.make_mat(Color(0.38, 0.42, 0.46), 0.92, 0.0)
-	var snow_mat = GameMaterials.make_mat(Color(0.88, 0.91, 0.94), 0.85, 0.0)
-	for i in range(14):
-		var mx = -360.0 + float(i) * 55.0 + randf_range(-12.0, 12.0)
-		var mz = -360.0 + randf_range(-35.0, 25.0)
-		var mh = randf_range(45.0, 95.0)
-		var mr = randf_range(38.0, 62.0)
-		var mtn = GameMaterials.make_cone(mr, mh, mountain_mat, 7)
-		mtn.position = Vector3(mx, mh * 0.5 - 2.0, mz)
-		add_child(mtn)
-		var cap = GameMaterials.make_cone(mr * 0.36, mh * 0.36, snow_mat, 7)
-		cap.position = Vector3(mx, mh * 0.82 - 2.0, mz)
-		add_child(cap)
-
-func _build_tank_hangar():
-	var pad = GameMaterials.make_box(Vector3(48.0, 0.2, 36.0), mats.mat_concrete)
-	pad.position = TANK_HANGAR_POS + Vector3(0.0, 0.05, 0.0)
-	add_child(pad)
-
-	# Arkada büyük hangar binası
-	var roof = GameMaterials.make_box(Vector3(44.0, 0.6, 26.0), mats.mat_gunmetal)
-	roof.position = TANK_HANGAR_POS + Vector3(0.0, 10.5, -14.0)
-	add_child(roof)
-
-	for sx in [-21.0, -7.0, 7.0, 21.0]:
-		for sz in [-26.0, -2.0]:
-			var pillar = GameMaterials.make_box(Vector3(0.7, 10.5, 0.7), mats.mat_gunmetal)
-			pillar.position = TANK_HANGAR_POS + Vector3(sx, 5.25, sz)
-			add_child(pillar)
-
-	var back_wall = GameMaterials.make_box(Vector3(43.0, 10.5, 0.7), mats.mat_brick)
-	back_wall.position = TANK_HANGAR_POS + Vector3(0.0, 5.25, -26.5)
-	add_child(back_wall)
-
-func _build_airfield():
-	# Havalimanı platformu ve pist
-	var base = GameMaterials.make_box(Vector3(110.0, 12.0, 160.0), mats.mat_concrete)
-	base.position = AIRFIELD_POS + Vector3(0.0, -6.0, 0.0)
-	add_child(base)
-
-	var runway = GameMaterials.make_box(Vector3(28.0, 0.25, 145.0), mats.mat_asphalt)
-	runway.position = AIRFIELD_POS + Vector3(0.0, 0.1, 0.0)
-	add_child(runway)
-
-	var line_mat = GameMaterials.make_mat(Color(0.88, 0.85, 0.7), 0.7, 0.0)
-	for i in range(-6, 7):
-		var stripe = GameMaterials.make_box(Vector3(0.5, 0.28, 5.5), line_mat)
-		stripe.position = AIRFIELD_POS + Vector3(0.0, 0.12, float(i) * 11.0)
-		add_child(stripe)
-
-	# Kontrol kulesi
-	var tower = GameMaterials.make_box(Vector3(6.0, 16.0, 6.0), mats.mat_concrete)
-	tower.position = AIRFIELD_POS + Vector3(-24.0, 8.0, -18.0)
-	add_child(tower)
-
-	var tower_top = GameMaterials.make_box(Vector3(8.0, 3.2, 8.0), mats.mat_window)
-	tower_top.position = AIRFIELD_POS + Vector3(-24.0, 17.5, -18.0)
-	add_child(tower_top)
 
 func _spawn_all_tanks():
 	for ch in tank_preview_holder.get_children():
@@ -268,9 +199,22 @@ func _build_ui():
 	var ui = CanvasLayer.new()
 	add_child(ui)
 
+	var language_picker := OptionButton.new()
+	language_picker.add_item("English")
+	language_picker.add_item("Türkçe")
+	language_picker.select(1 if TranslationServer.get_locale().begins_with("tr") else 0)
+	language_picker.tooltip_text = tr("UI_LANGUAGE")
+	language_picker.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	language_picker.offset_left = -158
+	language_picker.offset_right = -16
+	language_picker.offset_top = 16
+	language_picker.offset_bottom = 52
+	language_picker.item_selected.connect(_on_language_selected)
+	ui.add_child(language_picker)
+
 	# En üstte kırmızı üzerine beyaz yazı SAVAŞA butonu
 	var battle_btn = Button.new()
-	battle_btn.text = "SAVAŞA"
+	battle_btn.text = tr("UI_PLAY")
 	battle_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	battle_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	battle_btn.offset_top = 14
@@ -350,13 +294,13 @@ func _build_ui():
 	bottom_bar.add_child(mode_row)
 
 	btn_tank_mode = Button.new()
-	btn_tank_mode.text = "TANK"
+	btn_tank_mode.text = tr("UI_TANK")
 	btn_tank_mode.custom_minimum_size = Vector2(100, 32)
 	btn_tank_mode.pressed.connect(func(): _switch_mode("tank"))
 	mode_row.add_child(btn_tank_mode)
 
 	btn_plane_mode = Button.new()
-	btn_plane_mode.text = "UÇAK"
+	btn_plane_mode.text = tr("UI_PLANE")
 	btn_plane_mode.custom_minimum_size = Vector2(100, 32)
 	btn_plane_mode.pressed.connect(func(): _switch_mode("plane"))
 	mode_row.add_child(btn_plane_mode)
@@ -370,7 +314,7 @@ func _refresh_ui():
 	var sel_idx := selected_tank_idx if current_mode == "tank" else selected_plane_idx
 	var v: Dictionary = list[sel_idx]
 
-	info_name_lbl.text = v["name"]
+	info_name_lbl.text = LanguageSettings.vehicle_name(str(v["id"]), str(v["name"]))
 	var vehicle_stats = "Maksimum Hız: %s\nİleri Hız: %s\nGeri Hız: %s\nYükleme Süresi: %s\nOptikler: %s" % [
 		v["max_speed"],
 		v["forward_speed_str"],
@@ -383,6 +327,13 @@ func _refresh_ui():
 		if current_mode == "plane"
 		else "\n\nKontroller\nW/S sürüş · A/D dönüş · Mouse nişan · Sol tık ateş\nSpace makineli · 1/2/3 mühimmat · R tamir · O x-ray · Esc menü"
 	)
+	if not TranslationServer.get_locale().begins_with("tr"):
+		vehicle_stats = "%s: %s\n%s: %s\n%s: %s" % [
+			tr("UI_MAX_SPEED"), v["max_speed"],
+			tr("UI_FORWARD_SPEED"), v["forward_speed_str"],
+			tr("UI_REVERSE_SPEED"), v["reverse_speed_str"]
+		]
+		controls = "\n\n%s\n%s" % [tr("UI_CONTROLS"), tr("UI_PLANE_MOVEMENT" if current_mode == "plane" else "UI_TANK_MOVEMENT")]
 	info_stats_lbl.text = vehicle_stats + controls
 
 	for ch in cards_hbox.get_children():
@@ -391,7 +342,7 @@ func _refresh_ui():
 	for i in range(list.size()):
 		var item: Dictionary = list[i]
 		var card = Button.new()
-		card.text = item["name"]
+		card.text = LanguageSettings.vehicle_name(str(item["id"]), str(item["name"]))
 		card.custom_minimum_size = Vector2(190, 56)
 		var c_sb = StyleBoxFlat.new()
 		c_sb.bg_color = Color(0.14, 0.18, 0.22, 0.92) if i == sel_idx else Color(0.07, 0.09, 0.11, 0.85)
@@ -425,3 +376,15 @@ func _on_battle_pressed():
 	else:
 		get_tree().root.set_meta("selected_plane_id", VEHICLES["plane"][selected_plane_idx]["id"])
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+func _on_language_selected(index: int) -> void:
+	var language := "tr" if index == 1 else "en"
+	if TranslationServer.get_locale().begins_with(language):
+		return
+	get_tree().root.set_meta("language_switch_hangar_state", {
+		"mode": current_mode,
+		"tank": selected_tank_idx,
+		"plane": selected_plane_idx,
+	})
+	LanguageSettings.set_language(language)
+	get_tree().reload_current_scene()

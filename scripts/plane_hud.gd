@@ -3,6 +3,7 @@ extends CanvasLayer
 const BOMB_SIGHT_SCREEN_FRAC := 0.11
 const BOMB_SIGHT_MIN_ALT := 35.0
 const BOMB_SIGHT_FULL_ALT := 90.0
+const BOMB_SIGHT_RAY_EVERY := 6   # physics steps between ray checks
 
 var flight_panel: ColorRect
 var flight_readout: Label
@@ -106,7 +107,14 @@ func update_readout(airspeed: float, altitude: float, throttle: float, health: f
 	var alt_m := int(altitude)
 	var thr_pct := int(throttle * 100.0)
 	var hp_pct := int(health)
-	var gear_text := "AÇIK" if gear_anim > 0.98 else ("AÇILIYOR" if gear_deployed else ("TOPLANIYOR" if gear_anim > 0.02 else "KAPALI"))
+	var flap_labels := {
+		"TOPLU": "UI_FLAPS_CLEAN",
+		"KALKIŞ": "UI_FLAPS_TAKEOFF",
+		"MUHAREBE": "UI_FLAPS_MID",
+		"İNİŞ": "UI_FLAPS_LANDING",
+	}
+	var localized_flap := tr(str(flap_labels[flap_name])) if flap_name in flap_labels else flap_name
+	var gear_text := tr("UI_GEAR_DOWN") if gear_anim > 0.98 else (tr("UI_GEAR_LOWERING") if gear_deployed else (tr("UI_GEAR_RAISING") if gear_anim > 0.02 else tr("UI_GEAR_UP")))
 
 	if speed_kmh != _last_speed_kmh or alt_m != _last_alt_m or thr_pct != _last_throttle_pct or hp_pct != _last_health_pct or flap_idx != _last_flap_idx or gear_text != _last_gear_text or bomb_count != _last_bomb_count or stalled != _hud_stalled:
 		_last_speed_kmh = speed_kmh
@@ -121,13 +129,16 @@ func update_readout(airspeed: float, altitude: float, throttle: float, health: f
 			alt_m,
 			thr_pct,
 			hp_pct,
-			flap_name,
+			localized_flap,
 			gear_text,
 			bomb_count,
 			bomb_max,
 		]
+		flight_readout.text = flight_readout.text.replace("HIZ", tr("UI_FLIGHT_SPEED")).replace("İRTİFA", tr("UI_FLIGHT_ALT")).replace("GAZ", tr("UI_FLIGHT_THROTTLE")).replace("GÖVDE", tr("UI_FLIGHT_BODY")).replace("TAKIM", "GEAR" if not TranslationServer.get_locale().begins_with("tr") else "TAKIM")
+		if not TranslationServer.get_locale().begins_with("tr"):
+			flight_readout.text = flight_readout.text.replace("km/sa", "km/h")
 		if stalled:
-			flight_readout.text += "\nPERDELEME!"
+			flight_readout.text += "\n" + tr("UI_STALL")
 		if stalled != _hud_stalled:
 			_hud_stalled = stalled
 			flight_readout.add_theme_color_override("font_color", Color(1.0, 0.42, 0.30) if stalled else Color(0.84, 0.86, 0.87))
@@ -162,7 +173,7 @@ func update_target_markers(plane_node: Node3D, cam: Camera3D, vp_size: Vector2, 
 			list.append(entry)
 	aim_widget.markers = list
 
-func update_bomb_sight(plane_node: CharacterBody3D, cam: Camera3D, pivot: Vector3, release_pos: Vector3, bomb_vel_init: Vector3, gravity: float, bomb_count: int, is_dead: bool):
+func update_bomb_sight(plane_node: CharacterBody3D, cam: Camera3D, pivot: Vector3, release_pos: Vector3, bomb_vel_init: Vector3, _gravity: float, bomb_count: int, is_dead: bool):
 	if bomb_count <= 0 or is_dead:
 		bomb_sight.visible = false
 		return
@@ -185,15 +196,20 @@ func update_bomb_sight(plane_node: CharacterBody3D, cam: Camera3D, pivot: Vector
 	var bomb_velocity := bomb_vel_init
 	var found := false
 	var hit_normal := Vector3.UP
-	var step_delta := 0.05
+	# Same step size and integration order as AircraftBomb._physics_process, so the
+	# predicted point matches where the real bomb lands (a bigger step drifts the result).
+	var step_delta := 1.0 / float(Engine.physics_ticks_per_second)
 	var max_steps := int(12.0 / step_delta)
+	var bomb_gravity: float = AircraftBomb.BOMB_SPEC.gravity
+	var bomb_drag: float = AircraftBomb.BOMB_SPEC.drag
+	var hit_time := 0.0
 
 	for step in range(max_steps):
-		bomb_velocity.y -= gravity * step_delta
-		bomb_velocity -= bomb_velocity * (0.00008 * bomb_velocity.length() * step_delta)
+		bomb_velocity.y -= bomb_gravity * step_delta
+		bomb_velocity -= bomb_velocity * (bomb_drag * bomb_velocity.length() * step_delta)
 		point += bomb_velocity * step_delta
 
-		if step % 6 == 5 or step == max_steps - 1:
+		if step % BOMB_SIGHT_RAY_EVERY == BOMB_SIGHT_RAY_EVERY - 1 or step == max_steps - 1:
 			var query := PhysicsRayQueryParameters3D.create(ray_origin, point)
 			query.exclude = [plane_node.get_rid()]
 			query.collide_with_areas = false
@@ -201,9 +217,14 @@ func update_bomb_sight(plane_node: CharacterBody3D, cam: Camera3D, pivot: Vector
 			if not hit.is_empty():
 				point = hit.position
 				hit_normal = hit.normal
+				hit_time = float(step + 1) * step_delta
 				found = true
 				break
 			ray_origin = point
+
+	# A bomb that hits something before it is armed ricochets instead of exploding.
+	if found and hit_time < AircraftBomb.ARMING_DELAY:
+		found = false
 
 	if not found:
 		bomb_sight.visible = false

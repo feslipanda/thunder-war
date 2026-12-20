@@ -1,6 +1,6 @@
+class_name ArmorMath
 extends RefCounted
 
-const VehicleData = preload("res://scripts/vehicle_data.gd")
 
 # Eski prosedürel tank yerel koordinatları (ölçek 1.3 = medium)
 const CREW_NAMES = ["Sürücü", "Silahçı", "Yükleyici", "Komutan", "Telsizci"]
@@ -125,6 +125,10 @@ static func evaluate_hit(spec: Dictionary, tank_node: Node3D, hit_pos: Vector3, 
 	if min_slope_deg > 0.0:
 		# Box collider eğimi yansıtmadığı için tarihsel ön/taret eğimini efektif kalınlığa uygula
 		cos_theta = minf(cos_theta, cos(deg_to_rad(min_slope_deg)))
+	var shell_id := str(spec.get("id", ""))
+	if shell_id == "AP" or shell_id == "APHE":
+		var norm_angle := maxf(0.0, acos(cos_theta) - deg_to_rad(5.0))
+		cos_theta = maxf(cos(norm_angle), 0.05)
 	var effective_mm := base_mm / cos_theta
 
 	var pen_mm := get_penetration_at_distance(spec, distance_m, current_speed)

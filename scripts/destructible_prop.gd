@@ -1,3 +1,4 @@
+class_name DestructibleProp
 extends StaticBody3D
 
 var visual_pivot: Node3D

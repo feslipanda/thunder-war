@@ -1,9 +1,5 @@
 extends Node3D
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
-const TankVFX = preload("res://scripts/tank_vfx.gd")
-const TankCamera = preload("res://scripts/tank_camera.gd")
-const ArmorMath = preload("res://scripts/tank_armor.gd")
 
 var vel: Vector3
 var gravity := 9.81
@@ -90,7 +86,9 @@ func _physics_process(delta):
 		return
 
 	vel.y -= gravity * delta
-	vel *= max(0.0, 1.0 - drag * delta)
+	var muzzle_ref := maxf(float(spec.get("muzzle_speed", 100.0)), 1.0)
+	var k_drag := drag / muzzle_ref
+	vel -= vel * clampf(k_drag * vel.length() * delta, 0.0, 0.5)
 
 	var next_pos = global_position + vel * delta
 	if vel.length_squared() > 0.01:
@@ -112,7 +110,7 @@ func _handle_hit(hit: Dictionary):
 	var hit_normal: Vector3 = hit.normal
 	var collider: Object = hit.collider
 
-	if collider is Node and is_instance_valid(shooter) and _same_side(collider, shooter):
+	if collider is Node and is_instance_valid(shooter) and VehicleData.same_side(collider, shooter):
 		_cleanup_and_free()
 		return
 
@@ -199,15 +197,6 @@ func _handle_hit(hit: Dictionary):
 
 	_cleanup_and_free()
 
-func _is_enemy_side(node: Node) -> bool:
-	return node.is_in_group("enemy") or node.is_in_group("enemy_aircraft")
-
-func _is_ally_side(node: Node) -> bool:
-	return node.is_in_group("player") or node.is_in_group("ally")
-
-func _same_side(a: Node, b: Node) -> bool:
-	return (_is_enemy_side(a) and _is_enemy_side(b)) or (_is_ally_side(a) and _is_ally_side(b))
-
 func _apply_splash_damage(hit_pos: Vector3, excluded_target: Node = null):
 	if world != null and world.has_method("knock_destructibles_in_radius"):
 		world.knock_destructibles_in_radius(hit_pos, maxf(float(spec.get("blast_radius", 0.0)), 3.2))
@@ -215,6 +204,8 @@ func _apply_splash_damage(hit_pos: Vector3, excluded_target: Node = null):
 		return
 	for target in get_tree().get_nodes_in_group("damageable"):
 		if target == shooter or target == excluded_target or not is_instance_valid(target):
+			continue
+		if is_instance_valid(shooter) and VehicleData.same_side(target, shooter):
 			continue
 		if target.has_method("receive_he_splash") and target.global_position.distance_to(hit_pos) <= spec.blast_radius:
 			target.receive_he_splash(hit_pos, spec, shooter)

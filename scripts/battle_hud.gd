@@ -1,8 +1,6 @@
-extends CanvasLayer
+extends "res://scripts/battle_results_base.gd"
 
 signal deploy_requested(mode: String, tank_class: String, spawn_choice: int, loadout: String)
-signal restart_requested
-signal hangar_requested
 
 var ally_bar: ProgressBar
 var enemy_bar: ProgressBar
@@ -33,14 +31,6 @@ var _selected_air_spawn := 1 # 0: runway, 1: air spawn
 var _current_sp := 450
 var _current_costs: Dictionary = {}
 
-var scoreboard_overlay: ColorRect
-var sb_ally_vbox: VBoxContainer
-var sb_enemy_vbox: VBoxContainer
-
-var end_overlay: ColorRect
-var end_title_lbl: Label
-var end_sub_lbl: Label
-var end_stats_lbl: Label
 
 class CapProgressWidget extends Control:
 	var active := false
@@ -67,7 +57,7 @@ class CapProgressWidget extends Control:
 		var font := ThemeDB.fallback_font
 		draw_string(font, c + Vector2(-6, 6), zone_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		var pct := int(round(frac * 100.0))
-		var txt := ("%s NOKTASI ÇEKİŞMELİ!" % zone_name) if contested else ("%s NOKTASI ELE GEÇİRİLİYOR — %%%d" % [zone_name, pct])
+		var txt := (tr("UI_ZONE_CONTESTED") % zone_name) if contested else (tr("UI_ZONE_PROGRESS") % [zone_name, pct])
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 		draw_string(font, Vector2((size.x - tw) * 0.5 + 1.0, 86.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0, 0, 0, 0.9))
 		draw_string(font, Vector2((size.x - tw) * 0.5, 85.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, fill_col)
@@ -76,6 +66,8 @@ class TacticalMapWidget extends Control:
 	signal spawn_selected(idx: int)
 	var arena_half := 900.0
 	var terrain_tex: Texture2D = null
+	var road_paths: Array = []
+	var rail_paths: Array = []
 	var building_rects: Array[Rect2] = []
 	var capture_zones: Array = []
 	var ally_positions: Array[Vector3] = []
@@ -113,18 +105,21 @@ class TacticalMapWidget extends Control:
 		else:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.22, 0.13, 0.95))
 
-		var street_col := Color(0.18, 0.19, 0.20, 0.95)
-		for off in [-100.0, 0.0, 100.0]:
-			var w := (22.0 if off == 0.0 else 15.0) / (arena_half * 2.0) * size.x
-			var p1 := _to_map(off, -190.0)
-			var p2 := _to_map(off, 190.0)
-			draw_rect(Rect2(p1.x - w * 0.5, p1.y, w, p2.y - p1.y), street_col)
-			var p3 := _to_map(-190.0, off)
-			var p4 := _to_map(190.0, off)
-			draw_rect(Rect2(p3.x, p3.y - w * 0.5, p4.x - p3.x, w), street_col)
-		var square_tl := _to_map(-36.0, -36.0)
-		var square_br := _to_map(36.0, 36.0)
-		draw_rect(Rect2(square_tl, square_br - square_tl), street_col)
+		# Draw the same paths used by the world geometry.
+		for path: PackedVector2Array in road_paths:
+			var points := PackedVector2Array()
+			for p in path:
+				points.append(_to_map(p.x, p.y))
+			if points.size() >= 2:
+				draw_polyline(points, Color(0.25, 0.24, 0.20), maxf(1.5, 15.0 / (arena_half * 2.0) * size.x), true)
+				draw_polyline(points, Color(0.57, 0.51, 0.36), maxf(1.0, 11.0 / (arena_half * 2.0) * size.x), true)
+		for path: PackedVector2Array in rail_paths:
+			var points := PackedVector2Array()
+			for p in path:
+				points.append(_to_map(p.x, p.y))
+			if points.size() >= 2:
+				draw_polyline(points, Color(0.22, 0.23, 0.22), maxf(1.5, 7.0 / (arena_half * 2.0) * size.x), true)
+				draw_polyline(points, Color(0.47, 0.46, 0.41), 1.0, true)
 
 		for r in building_rects:
 			var tl := _to_map(r.position.x, r.position.y)
@@ -395,7 +390,7 @@ func update_battle_status(ally_tickets: float, enemy_tickets: float, max_tickets
 	timer_lbl.text = "%02d:%02d" % [mins, secs]
 
 	var _plane_hint := plane_cost
-	sp_lbl.text = "SP: %d · [Tab] Skor" % sp
+	sp_lbl.text = tr("UI_SCORE_HINT") % sp
 
 	for i in range(min(zones.size(), zone_badges.size())):
 		var z: Dictionary = zones[i]
@@ -471,8 +466,8 @@ func _build_deploy_menu():
 	air_row.offset_top = -30
 	air_row.add_theme_constant_override("separation", 8)
 	deploy_overlay.add_child(air_row)
-	var btn_runway = Button.new(); btn_runway.text = "Havaalanı Pisti"; btn_runway.custom_minimum_size = Vector2(150, 36)
-	var btn_air = Button.new(); btn_air.text = "Hava Doğuşu (450m)"; btn_air.custom_minimum_size = Vector2(170, 36)
+	var btn_runway = Button.new(); btn_runway.text = tr("UI_RUNWAY"); btn_runway.custom_minimum_size = Vector2(150, 36)
+	var btn_air = Button.new(); btn_air.text = tr("UI_AIR_SPAWN"); btn_air.custom_minimum_size = Vector2(170, 36)
 	btn_runway.pressed.connect(func(): _selected_air_spawn = 0; _refresh_deploy_selection_ui())
 	btn_air.pressed.connect(func(): _selected_air_spawn = 1; _refresh_deploy_selection_ui())
 	air_row.add_child(btn_runway)
@@ -509,7 +504,7 @@ func _build_deploy_menu():
 
 	# Sağ Alt: Büyük Kırmızı SAVAŞA GİR butonu
 	deploy_enter_btn = Button.new()
-	deploy_enter_btn.text = "SAVAŞA GİR"
+	deploy_enter_btn.text = tr("UI_DEPLOY")
 	deploy_enter_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	deploy_enter_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	deploy_enter_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -538,14 +533,17 @@ func show_deploy_menu(sp: int, costs: Dictionary, ally_t: float, enemy_t: float,
 	_current_sp = sp
 	_current_costs = costs
 	death_banner_lbl.visible = false
-	deploy_sp_lbl.text = "Spawn Puanı: %d SP" % sp
-	deploy_ticket_lbl.text = "Müttefik: %d  |  Düşman: %d" % [int(ceil(ally_t)), int(ceil(enemy_t))]
+	deploy_sp_lbl.text = tr("UI_SPAWN_POINTS") % sp
+	deploy_ticket_lbl.text = tr("UI_TEAM_TICKETS") % [int(ceil(ally_t)), int(ceil(enemy_t))]
 
 	if world_node != null:
 		if "ARENA_HALF_SIZE" in world_node:
 			deploy_map.arena_half = float(world_node.ARENA_HALF_SIZE)
 		if "minimap_terrain_tex" in world_node:
 			deploy_map.terrain_tex = world_node.minimap_terrain_tex
+			if "map_road_paths" in world_node:
+				deploy_map.road_paths = world_node.map_road_paths
+				deploy_map.rail_paths = world_node.map_rail_paths
 		if "building_rects" in world_node:
 			deploy_map.building_rects = world_node.building_rects
 		deploy_map.ally_spawns = world_node.ALLY_SPAWNS
@@ -572,9 +570,9 @@ func _refresh_deploy_selection_ui():
 	(deploy_cards["_air_row"] as Control).visible = is_plane
 
 	if is_plane:
-		deploy_spawn_hint_lbl.text = "Doğuş: %s" % ("Hava Doğuşu (450m)" if _selected_air_spawn == 1 else "Havaalanı Pisti")
+		deploy_spawn_hint_lbl.text = tr("UI_SPAWN_HINT") % (tr("UI_AIR_SPAWN") if _selected_air_spawn == 1 else tr("UI_RUNWAY"))
 	else:
-		deploy_spawn_hint_lbl.text = "Doğuş: %s (Haritadan seç)" % ("Güney-Batı" if _selected_spawn_idx == 0 else "Güney-Doğu")
+		deploy_spawn_hint_lbl.text = tr("UI_MAP_SELECT") % (tr("UI_SOUTHWEST") if _selected_spawn_idx == 0 else tr("UI_SOUTHEAST"))
 
 	for k in deploy_cards:
 		if str(k).begins_with("_"):
@@ -583,7 +581,10 @@ func _refresh_deploy_selection_ui():
 		var d: Dictionary = item["def"]
 		var btn: Button = item["btn"]
 		var cost: int = int(_current_costs.get(k, 120))
-		btn.text = "%s\n%d SP" % [d["label"], cost]
+		var label := str(d["label"])
+		if d["mode"] == "tank":
+			label = LanguageSettings.vehicle_name(str(d["class"]), label)
+		btn.text = "%s\n%d SP" % [label, cost]
 		btn.disabled = _current_sp < cost
 		var sb = StyleBoxFlat.new()
 		sb.bg_color = Color(0.16, 0.24, 0.32, 0.96) if k == _selected_card_key else Color(0.08, 0.10, 0.13, 0.90)
@@ -598,145 +599,19 @@ func _refresh_deploy_selection_ui():
 func hide_deploy_menu():
 	deploy_overlay.visible = false
 
-func _build_scoreboard():
-	scoreboard_overlay = ColorRect.new()
-	scoreboard_overlay.color = Color(0.02, 0.03, 0.05, 0.72)
-	scoreboard_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scoreboard_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scoreboard_overlay.visible = false
-	add_child(scoreboard_overlay)
-
-	var panel = PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(900, 420)
-	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.10, 0.94)
-	sb.border_color = Color(0.42, 0.48, 0.54)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", sb)
-	scoreboard_overlay.add_child(panel)
-
-	var cols = HBoxContainer.new()
-	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cols.add_theme_constant_override("separation", 24)
-	panel.add_child(cols)
-
-	var ally_scroll := ScrollContainer.new()
-	ally_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ally_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ally_scroll.custom_minimum_size = Vector2(0, 340)
-	ally_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cols.add_child(ally_scroll)
-	sb_ally_vbox = VBoxContainer.new()
-	sb_ally_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb_ally_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ally_scroll.add_child(sb_ally_vbox)
-
-	var enemy_scroll := ScrollContainer.new()
-	enemy_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enemy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	enemy_scroll.custom_minimum_size = Vector2(0, 340)
-	enemy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cols.add_child(enemy_scroll)
-	sb_enemy_vbox = VBoxContainer.new()
-	sb_enemy_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb_enemy_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enemy_scroll.add_child(sb_enemy_vbox)
-
-func set_scoreboard_visible(vis: bool, rows: Array = []):
-	scoreboard_overlay.visible = vis
-	if not vis:
-		return
-	for ch in sb_ally_vbox.get_children():
-		ch.queue_free()
-	for ch in sb_enemy_vbox.get_children():
-		ch.queue_free()
-
-	var hdr_a = Label.new(); hdr_a.text = "MÜTTEFİK TAKIM  |  İmha / Asist / Cap / Ölüm / Puan"; hdr_a.add_theme_color_override("font_color", Color(0.35, 0.72, 1.0))
-	var hdr_e = Label.new(); hdr_e.text = "DÜŞMAN TAKIM   |  İmha / Asist / Cap / Ölüm / Puan"; hdr_e.add_theme_color_override("font_color", Color(1.0, 0.35, 0.30))
-	sb_ally_vbox.add_child(hdr_a)
-	sb_enemy_vbox.add_child(hdr_e)
-
-	for r in rows:
-		var lbl = Label.new()
-		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.text = "%s (%s)   %d / %d / %d / %d / %d" % [r["name"], r["vehicle"], int(r["kills"]), int(r["assists"]), int(r["caps"]), int(r["deaths"]), int(r["score"])]
-		lbl.add_theme_color_override("font_color", Color(0.98, 0.85, 0.35) if r.get("is_player", false) else Color(0.86, 0.90, 0.92))
-		if r["team"] == "ally":
-			sb_ally_vbox.add_child(lbl)
-		else:
-			sb_enemy_vbox.add_child(lbl)
-
-func _build_end_screen():
-	end_overlay = ColorRect.new()
-	end_overlay.color = Color(0.02, 0.03, 0.04, 0.82)
-	end_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	end_overlay.visible = false
-	add_child(end_overlay)
-
-	var panel = PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.11, 0.97)
-	sb.border_color = Color(0.60, 0.65, 0.70, 0.9)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(28)
-	panel.add_theme_stylebox_override("panel", sb)
-	end_overlay.add_child(panel)
-
-	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	panel.add_child(vbox)
-
-	end_title_lbl = Label.new()
-	end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_title_lbl.add_theme_font_size_override("font_size", 34)
-	vbox.add_child(end_title_lbl)
-
-	end_sub_lbl = Label.new()
-	end_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_sub_lbl.add_theme_font_size_override("font_size", 15)
-	end_sub_lbl.add_theme_color_override("font_color", Color(0.80, 0.84, 0.88))
-	vbox.add_child(end_sub_lbl)
-
-	end_stats_lbl = Label.new()
-	end_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_stats_lbl.add_theme_font_size_override("font_size", 17)
-	end_stats_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
-	vbox.add_child(end_stats_lbl)
-
-	var btn_restart = Button.new()
-	btn_restart.text = "TEKRAR OYNA"
-	btn_restart.custom_minimum_size = Vector2(260, 44)
-	btn_restart.pressed.connect(func(): restart_requested.emit())
-	vbox.add_child(btn_restart)
-
-	var btn_hangar = Button.new()
-	btn_hangar.text = "HANGARA DÖN"
-	btn_hangar.custom_minimum_size = Vector2(260, 44)
-	btn_hangar.pressed.connect(func(): hangar_requested.emit())
-	vbox.add_child(btn_hangar)
-
 func show_end_screen(victory: bool, reason: String, elapsed_sec: float, ally_t: float, enemy_t: float, stats: Dictionary):
 	deploy_overlay.visible = false
 	scoreboard_overlay.visible = false
 	death_banner_lbl.visible = false
-	end_title_lbl.text = "ZAFER!" if victory else "YENİLGİ!"
+	end_title_lbl.text = tr("UI_VICTORY") if victory else tr("UI_DEFEAT")
 	end_title_lbl.add_theme_color_override("font_color", Color(0.35, 0.85, 1.0) if victory else Color(0.98, 0.30, 0.25))
 	var mins := int(elapsed_sec) / 60
 	var secs := int(elapsed_sec) % 60
-	end_sub_lbl.text = "%s\nSüre: %02d:%02d  |  Kalan Bilet: %d / %d" % [reason, mins, secs, int(ceil(ally_t)), int(ceil(enemy_t))]
-	end_stats_lbl.text = "İsabet / Deliş: %d / %d\nİmha (Tank / Uçak): %d / %d\nAsist: %d  |  Ele Geçirme: %d\nToplam Puan: %d" % [
+	end_sub_lbl.text = tr("UI_RESULT_TIME") % [reason, mins, secs, int(ceil(ally_t)), int(ceil(enemy_t))]
+	end_stats_lbl.text = "İsabet / Deliş: %d / %d\nVerilen Hasar: %d\nİmha (Tank / Uçak): %d / %d\nAsist: %d  |  Ele Geçirme: %d\nToplam Puan: %d" % [
 		int(stats.get("hits", 0)),
 		int(stats.get("penetrations", 0)),
+		int(stats.get("damage_dealt", 0)),
 		int(stats.get("tank_kills", 0)),
 		int(stats.get("plane_kills", 0)),
 		int(stats.get("assists", 0)),

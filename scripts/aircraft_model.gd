@@ -1,6 +1,6 @@
+class_name AircraftModel
 extends RefCounted
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
 const F86_SCENE = preload("res://assets/aircraft/f86.glb")
 const PBR_SHADER = preload("res://shaders/material_pbr.gdshader")
 

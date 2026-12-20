@@ -1,7 +1,6 @@
+class_name AircraftBomb
 extends Node3D
 
-const GameMaterials = preload("res://scripts/game_materials.gd")
-const TankVFX = preload("res://scripts/tank_vfx.gd")
 
 const BOMB_SPEC := {
 	"id": "250KG",
@@ -16,13 +15,18 @@ const BOMB_SPEC := {
 
 var shooter: CollisionObject3D
 var mats: GameMaterials
+var world: Node = null
+const ARMING_DELAY := 1.2
+
 var velocity := Vector3.ZERO
 var life := 12.0
+var age := 0.0
 var detonated := false
 
-func setup(p_shooter: CollisionObject3D, p_mats: GameMaterials, initial_velocity: Vector3):
+func setup(p_shooter: CollisionObject3D, p_mats: GameMaterials, initial_velocity: Vector3, p_world: Node = null):
 	shooter = p_shooter
 	mats = p_mats
+	world = p_world
 	velocity = initial_velocity
 	var body_mat = GameMaterials.make_mat(Color(0.26, 0.31, 0.25), 0.42, 0.72)
 	var body = GameMaterials.make_cyl(0.28, 1.45, body_mat, 14)
@@ -41,6 +45,7 @@ func setup(p_shooter: CollisionObject3D, p_mats: GameMaterials, initial_velocity
 		add_child(cross_fin)
 
 func _physics_process(delta: float):
+	age += delta
 	life -= delta
 	if life <= 0.0:
 		queue_free()
@@ -56,16 +61,31 @@ func _physics_process(delta: float):
 	var hit = get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		global_position = hit.position
+		if age < ARMING_DELAY:
+			TankVFX.spawn_ricochet(self, mats, hit.position, hit.normal)
+			queue_free()
+			return
 		_detonate(hit.position)
 	else:
 		global_position = next_pos
+
+func _get_battle_manager() -> Node:
+	if world != null and "battle_manager" in world and world.battle_manager != null:
+		return world.battle_manager
+	var scene_root := get_tree().current_scene
+	if scene_root != null:
+		var world_node := scene_root.get_node_or_null("World")
+		if world_node != null and "battle_manager" in world_node and world_node.battle_manager != null:
+			return world_node.battle_manager
+		if "battle_manager" in scene_root and scene_root.battle_manager != null:
+			return scene_root.battle_manager
+	return null
 
 func _detonate(hit_pos: Vector3):
 	if detonated:
 		return
 	detonated = true
-	var scene_root := get_tree().current_scene
-	var battle_manager = scene_root.battle_manager if scene_root != null and "battle_manager" in scene_root else null
+	var battle_manager := _get_battle_manager()
 	TankVFX.spawn_explosion(self, mats, hit_pos, BOMB_SPEC.blast_scale)
 	for d in get_tree().get_nodes_in_group("destructible"):
 		if is_instance_valid(d) and d is Node3D and d.has_method("knock_over"):
@@ -73,6 +93,8 @@ func _detonate(hit_pos: Vector3):
 				d.knock_over(d.global_position - hit_pos)
 	for target in get_tree().get_nodes_in_group("damageable"):
 		if target == shooter or not is_instance_valid(target):
+			continue
+		if is_instance_valid(shooter) and VehicleData.same_side(target, shooter):
 			continue
 		if not target.has_method("receive_he_splash"):
 			continue

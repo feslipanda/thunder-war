@@ -1,3 +1,4 @@
+class_name GameMaterials
 extends RefCounted
 
 const PBR_SHADER = preload("res://shaders/material_pbr.gdshader")
